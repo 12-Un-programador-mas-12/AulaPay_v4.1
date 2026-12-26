@@ -1,0 +1,2291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AulaPay v4 | Nómina Escolar & Bonos LOTTT</title>
+
+    <meta name="theme-color" content="#4338CA">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="AulaPay">
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" type="image/svg+xml" href="./icon.svg">
+    <link rel="apple-touch-icon" href="./icon.svg">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        if (window.tailwind) {
+            tailwind.config = {
+                theme: {
+                    extend: {
+                        fontFamily: { sans: ['Inter', 'sans-serif'] }
+                    }
+                }
+            };
+        }
+    </script>
+    <script src="https://unpkg.com/lucide@latest" defer></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+
+    <style>
+        #app-splash-screen {
+            position: fixed; inset: 0; z-index: 9999;
+            background: radial-gradient(circle at top left, #4338CA, #0F172A 65%, #064E3B 120%);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: #fff; transition: opacity 0.4s ease, visibility 0.4s ease;
+        }
+        #app-splash-screen.splash-hide { opacity: 0; visibility: hidden; pointer-events: none; }
+        @keyframes pulseLogo { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+        @keyframes barSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(240%); } }
+        .splash-logo { animation: pulseLogo 2s ease-in-out infinite; }
+        .splash-bar { width: 190px; height: 4px; background: rgba(255,255,255,.18); border-radius: 999px; overflow: hidden; margin-top: 22px; }
+        .splash-fill { width: 45%; height: 100%; background: linear-gradient(90deg, transparent, #34D399, #38BDF8, transparent); animation: barSlide 1.1s ease-in-out infinite; }
+
+        body { background: #F1F5F9; -webkit-tap-highlight-color: transparent; font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+        .glass-card { background: rgba(255,255,255,.92); backdrop-filter: blur(12px); }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        @keyframes fadeSlideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-up { animation: fadeSlideUp .28s ease forwards; }
+        .dropzone-active { border-color: #4338CA !important; background: #EEF2FF !important; }
+
+        @media print {
+            body * { visibility: hidden; }
+            #receipt-print-area, #receipt-print-area * { visibility: visible; }
+            #receipt-print-area { position: fixed; left: 0; top: 0; width: 100%; background: #fff !important; }
+            .no-print { display: none !important; }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col pb-24 md:pb-10">
+
+    <!-- SPLASH -->
+    <div id="app-splash-screen">
+        <div class="splash-logo w-20 h-20 rounded-3xl bg-white/10 border border-white/25 flex items-center justify-center shadow-2xl mb-4">
+            <img src="./icon.svg" alt="AulaPay" class="w-14 h-14 rounded-2xl">
+        </div>
+        <div class="text-2xl font-black tracking-tight">Aula<span class="text-emerald-300">Pay</span></div>
+        <p class="text-xs text-indigo-200 mt-1">Nómina por día • Bonos LOTTT • AulaBot IA</p>
+        <div class="splash-bar"><div class="splash-fill"></div></div>
+        <button onclick="hideSplash()" class="mt-6 text-[11px] font-bold text-white/70 hover:text-white underline transition">
+            Entrar ahora
+        </button>
+    </div>
+
+    <!-- HEADER -->
+    <header class="glass-card border-b border-slate-200/80 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <img src="./icon.svg" alt="AulaPay Logo" class="w-11 h-11 rounded-2xl shadow-md shadow-indigo-950/20 shrink-0">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="text-lg font-black text-slate-900 tracking-tight">AulaPay</h1>
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">Pago x Día</span>
+                        </div>
+                        <p class="text-[11px] text-slate-500">Quincenas, mensualidades y asistente IA</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-1.5 lg:hidden">
+                    <button onclick="toggleAIChat(true)" class="inline-flex items-center gap-1 bg-indigo-600 text-white text-xs font-bold px-3 py-2 rounded-xl">
+                        <i data-lucide="bot" class="w-4 h-4"></i> IA
+                    </button>
+                    <button onclick="exportPayrollToExcel()" class="inline-flex items-center bg-slate-900 text-white p-2 rounded-xl">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <!-- Ciclo: Quincena / Mensualidad -->
+                <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+                    <button id="cycle-btn-quincena" onclick="setCycleMode('quincena')" class="px-3 py-1 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm transition">Quincena</button>
+                    <button id="cycle-btn-mensualidad" onclick="setCycleMode('mensualidad')" class="px-3 py-1 rounded-lg text-xs font-semibold text-slate-600 transition">Mensualidad</button>
+                </div>
+
+                <!-- Selector de Período -->
+                <div class="flex-1 sm:flex-none flex items-center gap-1.5 bg-indigo-50 border border-indigo-200 rounded-xl px-2.5 py-1.5">
+                    <i data-lucide="calendar" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+                    <select id="quincena-select" onchange="switchQuincena(this.value)" class="bg-transparent text-xs sm:text-sm font-bold text-indigo-950 focus:outline-none cursor-pointer"></select>
+                    <button onclick="openNewQuincenaModal()" class="ml-1 inline-flex items-center gap-1 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg transition">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> Nuevo
+                    </button>
+                </div>
+
+                <!-- Tasa -->
+                <div class="flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5">
+                    <span class="text-[11px] font-bold text-emerald-800">Tasa:</span>
+                    <input id="global-rate-input" type="number" step="0.01" min="0.01" class="w-16 bg-white border border-emerald-300 rounded-lg px-2 py-0.5 text-xs font-extrabold text-emerald-900 text-right">
+                    <span class="text-[11px] font-bold text-emerald-700">Bs/$</span>
+                </div>
+
+                <button onclick="toggleAIChat(true)" class="hidden lg:inline-flex items-center gap-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:opacity-95 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-sm transition">
+                    <i data-lucide="bot" class="w-4 h-4"></i> Chat IA
+                </button>
+                <button onclick="exportPayrollToExcel()" class="hidden lg:inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-sm transition">
+                    <i data-lucide="download" class="w-4 h-4"></i> Excel
+                </button>
+            </div>
+        </div>
+
+        <!-- Barra rápida de cambio de período -->
+        <div class="border-t border-slate-200/70 bg-slate-50/90">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar" id="period-quick-pills"></div>
+                <div class="hidden sm:flex items-center gap-1 shrink-0">
+                    <button onclick="stepPeriod(-1)" class="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600" title="Período anterior"><i data-lucide="chevron-left" class="w-4 h-4"></i></button>
+                    <button onclick="stepPeriod(1)" class="p-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600" title="Período siguiente"><i data-lucide="chevron-right" class="w-4 h-4"></i></button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+        <!-- KPIs -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div class="bg-gradient-to-br from-slate-900 via-indigo-900 to-indigo-700 text-white rounded-2xl p-5 shadow-md">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-indigo-200">Total <span id="kpi-cycle-label">Quincena</span></span>
+                    <i data-lucide="wallet" class="w-4 h-4 text-emerald-300"></i>
+                </div>
+                <div id="kpi-total-bsv" class="text-2xl font-black">Bs. 0,00</div>
+                <div id="kpi-total-usd" class="text-xs text-indigo-200 mt-0.5">Ref: $0.00</div>
+            </div>
+            <div class="bg-white rounded-2xl p-5 border border-emerald-200 shadow-sm">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Pagado</span>
+                    <i data-lucide="badge-check" class="w-4 h-4 text-emerald-600"></i>
+                </div>
+                <div id="kpi-paid-bsv" class="text-2xl font-black text-emerald-700">Bs. 0,00</div>
+                <div class="flex justify-between text-xs text-slate-500 mt-0.5">
+                    <span id="kpi-paid-usd">Ref: $0.00</span>
+                    <span id="kpi-paid-count" class="font-bold text-emerald-700">0 pers.</span>
+                </div>
+            </div>
+            <div class="bg-white rounded-2xl p-5 border border-rose-200 shadow-sm">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-rose-700">Por Pagar</span>
+                    <i data-lucide="clock-alert" class="w-4 h-4 text-rose-600"></i>
+                </div>
+                <div id="kpi-pending-bsv" class="text-2xl font-black text-rose-600">Bs. 0,00</div>
+                <div class="flex justify-between text-xs text-slate-500 mt-0.5">
+                    <span id="kpi-pending-usd">Ref: $0.00</span>
+                    <span id="kpi-pending-count" class="font-bold text-rose-700">0 pers.</span>
+                </div>
+            </div>
+            <div class="bg-white rounded-2xl p-5 border border-amber-200 shadow-sm">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Días y Alertas</span>
+                    <i data-lucide="calendar-check-2" class="w-4 h-4 text-amber-600"></i>
+                </div>
+                <div id="kpi-total-days" class="text-2xl font-black text-slate-900">0 días</div>
+                <div id="kpi-incidents-summary" class="text-xs font-semibold text-amber-700 mt-0.5">0 faltas • 0 tardes • 0 temp.</div>
+            </div>
+        </section>
+
+        <!-- Barra de progreso -->
+        <section class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between text-xs font-bold mb-2">
+                <span class="text-slate-700">Progreso de pagos — <span id="progress-quincena-name" class="text-indigo-600"></span></span>
+                <span id="progress-percent" class="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">0%</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                <div id="progress-bar-fill" class="h-full bg-gradient-to-r from-indigo-600 to-emerald-500 rounded-full transition-all duration-500" style="width:0%"></div>
+            </div>
+        </section>
+
+        <!-- Pestañas escritorio -->
+        <div class="hidden md:flex items-center justify-between gap-3">
+            <div class="flex items-center gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm">
+                <button id="tab-btn-payroll" onclick="switchTab('payroll')" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-indigo-600 text-white">
+                    <i data-lucide="users" class="w-4 h-4"></i> Nómina por Día
+                </button>
+                <button id="tab-btn-import" onclick="switchTab('import')" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="fingerprint" class="w-4 h-4"></i> Importar Excel IA
+                </button>
+                <button id="tab-btn-bonos" onclick="switchTab('bonos')" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="gift" class="w-4 h-4"></i> Bonos Legales
+                </button>
+                <button id="tab-btn-config" onclick="switchTab('config')" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">
+                    <i data-lucide="settings-2" class="w-4 h-4"></i> Roles y Tarifas/Día
+                </button>
+            </div>
+            <button onclick="openEmployeeModal()" class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-4 py-2.5 rounded-xl shadow-sm">
+                <i data-lucide="user-plus" class="w-4 h-4"></i> Agregar Personal
+            </button>
+        </div>
+
+        <!-- TAB 1: NÓMINA -->
+        <section id="tab-payroll" class="space-y-4 animate-fade-up">
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+                <div class="flex flex-col sm:flex-row gap-2.5 justify-between">
+                    <div class="relative flex-1">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input id="search-input" type="text" oninput="renderPayroll()" placeholder="Buscar docente, rol o ID..." class="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </div>
+                    <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                        <button onclick="setStatusFilter('Todos')" data-status="Todos" class="status-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm">Todos</button>
+                        <button onclick="setStatusFilter('Pendiente')" data-status="Pendiente" class="status-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-700">Debiendo</button>
+                        <button onclick="setStatusFilter('Pagado')" data-status="Pagado" class="status-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-700">Pagados</button>
+                    </div>
+                </div>
+                <div id="role-filter-container" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 border-t border-slate-100"></div>
+            </div>
+
+            <div class="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase">
+                            <th class="py-3.5 px-4">Docente / Cargo</th>
+                            <th class="py-3.5 px-3 text-center">Días Trab.</th>
+                            <th class="py-3.5 px-3 text-right">Tarifa / Día</th>
+                            <th class="py-3.5 px-3 text-center">Faltas / Tardes / Temp.</th>
+                            <th class="py-3.5 px-3 text-right bg-indigo-50/50 text-indigo-900">Neto a Pagar</th>
+                            <th class="py-3.5 px-3 text-center">Estado</th>
+                            <th class="py-3.5 px-3 text-center">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody id="payroll-tbody" class="divide-y divide-slate-100 text-sm"></tbody>
+                </table>
+            </div>
+            <div id="payroll-mobile-cards" class="md:hidden space-y-3"></div>
+            <div id="empty-state" class="hidden bg-white rounded-2xl border border-slate-200 py-12 text-center">
+                <p class="text-sm font-bold text-slate-700">Sin trabajadores en este filtro.</p>
+            </div>
+        </section>
+
+        <!-- TAB 2: IMPORTAR EXCEL IA -->
+        <section id="tab-import" class="hidden space-y-5 animate-fade-up">
+            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+                <h2 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="sparkles" class="w-5 h-5 text-indigo-600"></i> Importador Biométrico (Excel / HTML)
+                </h2>
+                <div id="excel-dropzone" onclick="document.getElementById('excel-file-input').click()" class="border-2 border-dashed border-indigo-200 rounded-2xl p-9 text-center cursor-pointer hover:border-indigo-400 transition">
+                    <input id="excel-file-input" type="file" accept=".xlsx,.xls,.csv,.html,.htm" class="hidden" onchange="handleFileSelect(event)">
+                    <i data-lucide="upload-cloud" class="w-9 h-9 text-indigo-600 mx-auto mb-2"></i>
+                    <p class="text-sm font-bold text-slate-800">Arrastra o toca para subir tu reporte de asistencia</p>
+                    <p class="text-xs text-slate-500 mt-1">Convierte días asistidos, faltas, tardanzas y salidas tempranas a pago por día</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="downloadTemplateExcel()" class="text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 rounded-xl">Plantilla .xlsx</button>
+                    <button onclick="simulateSmartBiometricImport()" class="text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 px-3 py-2 rounded-xl">Probar con ejemplo</button>
+                </div>
+            </div>
+
+            <div id="mapping-panel" class="hidden bg-white rounded-2xl p-6 border-2 border-indigo-300 shadow-lg space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h3 class="font-extrabold text-slate-900">Confirmar Mapeo IA</h3>
+                        <p id="mapping-file-info" class="text-xs text-slate-500 mt-0.5"></p>
+                    </div>
+                    <button onclick="resetImportPanel()" class="text-xs font-bold text-rose-600">Cancelar</button>
+                </div>
+                <div id="ai-detection-banner" class="bg-indigo-50 border border-indigo-200 rounded-xl p-3 text-xs text-indigo-900 font-medium">
+                    <span id="ai-detection-text"></span>
+                </div>
+                <div class="flex gap-3 text-xs font-semibold">
+                    <label><input type="radio" name="importMode" value="in_out" checked onchange="toggleImportMode()"> Entrada/Salida</label>
+                    <label><input type="radio" name="importMode" value="total_hours" onchange="toggleImportMode()"> Horas Totales</label>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-5 gap-3">
+                    <select id="map-col-id" class="bg-slate-50 border rounded-xl px-3 py-2 text-xs"></select>
+                    <select id="map-col-name" class="bg-slate-50 border rounded-xl px-3 py-2 text-xs"></select>
+                    <div id="map-group-in"><select id="map-col-in" class="w-full bg-slate-50 border rounded-xl px-3 py-2 text-xs"></select></div>
+                    <div id="map-group-out"><select id="map-col-out" class="w-full bg-slate-50 border rounded-xl px-3 py-2 text-xs"></select></div>
+                    <div id="map-group-total" class="hidden"><select id="map-col-total" class="w-full bg-slate-50 border rounded-xl px-3 py-2 text-xs"></select></div>
+                    <select id="map-col-role" class="bg-slate-50 border rounded-xl px-3 py-2 text-xs"></select>
+                </div>
+                <div class="overflow-x-auto border rounded-xl"><table id="preview-table" class="w-full text-xs"></table></div>
+                <div class="flex justify-between items-center">
+                    <label class="text-xs flex items-center gap-2"><input id="replace-hours-checkbox" type="checkbox" checked> Reemplazar registros</label>
+                    <button onclick="processSmartBiometricImport()" class="bg-emerald-600 text-white text-xs font-bold px-5 py-2.5 rounded-xl">Aplicar IA</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: BONOS LEGALES (LOTTT VENEZUELA) -->
+        <section id="tab-bonos" class="hidden space-y-5 animate-fade-up">
+            <div id="bonos-alerts-banner" class="bg-gradient-to-r from-indigo-900 via-indigo-800 to-emerald-800 text-white rounded-2xl p-5 shadow-md"></div>
+
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div>
+                        <h2 class="text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="calendar-heart" class="w-5 h-5 text-emerald-600"></i> Configuración de Bonos Legales (LOTTT)
+                        </h2>
+                        <p class="text-xs text-slate-500">Se calculan usando la tarifa diaria de cada trabajador y su fecha de ingreso.</p>
+                    </div>
+                    <button onclick="exportBonosToExcel()" class="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-sm">
+                        <i data-lucide="download" class="w-4 h-4"></i> Exportar Bonos Excel
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 border border-slate-200 rounded-2xl p-4">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-700 mb-1">Días de Aguinaldo / Utilidades</label>
+                        <input id="cfg-aguinaldo-days" type="number" min="30" max="120" value="30" onchange="updateBonosConfig()" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm font-extrabold">
+                        <p class="text-[10px] text-slate-500 mt-0.5">Mínimo legal: 30 días • Tope: 120 días</p>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-700 mb-1">Cestaticket Mensual (USD ref.)</label>
+                        <input id="cfg-cestaticket-usd" type="number" step="0.5" min="0" value="40" onchange="updateBonosConfig()" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm font-extrabold">
+                        <p class="text-[10px] text-slate-500 mt-0.5">No salarial (no afecta utilidades ni vacaciones)</p>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-700 mb-1">Año de Cálculo</label>
+                        <input id="cfg-bonos-year" type="number" min="2024" max="2035" value="2026" onchange="updateBonosConfig()" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm font-extrabold">
+                        <p class="text-[10px] text-slate-500 mt-0.5">Usado para antigüedad y proporcionales</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+                    <h3 class="text-sm font-extrabold text-slate-900">Cálculo Automático por Trabajador</h3>
+                    <span class="text-[11px] font-semibold text-slate-500">Salario integral y beneficios LOTTT</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase">
+                                <th class="py-3 px-4">Trabajador / Ingreso</th>
+                                <th class="py-3 px-3 text-center">Antigüedad</th>
+                                <th class="py-3 px-3 text-right">Aguinaldo / Utilidades</th>
+                                <th class="py-3 px-3 text-right">Bono Vacacional</th>
+                                <th class="py-3 px-3 text-right">Cestaticket / Mes</th>
+                                <th class="py-3 px-3 text-right">Prestaciones / Trim.</th>
+                                <th class="py-3 px-3 text-center">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody id="bonos-tbody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div class="bg-white rounded-2xl p-4 border border-emerald-200 shadow-sm">
+                    <div class="text-[10px] font-extrabold uppercase text-emerald-700">Hasta 15 de Diciembre</div>
+                    <div class="text-sm font-black text-slate-900 mt-1">Aguinaldo / Utilidades</div>
+                    <p class="text-[11px] text-slate-600 mt-1">Mín. 30 días de salario (proporcional si ingresó este año). Arts. 131 y 132 LOTTT.</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 border border-indigo-200 shadow-sm">
+                    <div class="text-[10px] font-extrabold uppercase text-indigo-700">Julio / Agosto (o aniversario)</div>
+                    <div class="text-sm font-black text-slate-900 mt-1">Vacaciones + Bono Vac.</div>
+                    <p class="text-[11px] text-slate-600 mt-1">15 días + 1 por año adicional (tope 30 días). Arts. 190 y 192 LOTTT.</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 border border-amber-200 shadow-sm">
+                    <div class="text-[10px] font-extrabold uppercase text-amber-700">Fin de cada mes</div>
+                    <div class="text-sm font-black text-slate-900 mt-1">Cestaticket Socialista</div>
+                    <p class="text-[11px] text-slate-600 mt-1">Beneficio mensual de alimentación de carácter no salarial.</p>
+                </div>
+                <div class="bg-white rounded-2xl p-4 border border-sky-200 shadow-sm">
+                    <div class="text-[10px] font-extrabold uppercase text-sky-700">Cada trimestre</div>
+                    <div class="text-sm font-black text-slate-900 mt-1">Prestaciones Sociales</div>
+                    <p class="text-[11px] text-slate-600 mt-1">15 días de salario integral trimestral (60 días/año). Art. 142 LOTTT.</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: ROLES Y TARIFAS POR DÍA -->
+        <section id="tab-config" class="hidden space-y-5 animate-fade-up">
+            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+                <h2 class="text-lg font-extrabold text-slate-900">Roles y Tarifa por Día (BSV)</h2>
+                <form id="role-form" onsubmit="saveRole(event)" class="bg-slate-50 border border-slate-200 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                    <input type="hidden" id="role-edit-id">
+                    <div class="sm:col-span-4">
+                        <label class="block text-[11px] font-bold text-slate-700 mb-1">Nombre del Rol</label>
+                        <input id="role-name-input" type="text" required placeholder="Ej: Docente, Coordinador..." class="w-full bg-white border rounded-xl px-3 py-2 text-sm">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <label class="block text-[11px] font-bold text-slate-700 mb-1">Tarifa por Día (BSV)</label>
+                        <input id="role-rate-input" type="number" step="0.01" min="0" required placeholder="Ej: 1800" class="w-full bg-white border rounded-xl px-3 py-2 text-sm font-bold">
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block text-[11px] font-bold text-slate-700 mb-1">Color</label>
+                        <select id="role-color-input" class="w-full bg-white border rounded-xl px-3 py-2 text-sm">
+                            <option value="indigo">Índigo</option>
+                            <option value="emerald">Esmeralda</option>
+                            <option value="amber">Ámbar</option>
+                            <option value="rose">Rosa</option>
+                            <option value="sky">Celeste</option>
+                            <option value="violet">Violeta</option>
+                        </select>
+                    </div>
+                    <div class="sm:col-span-3 flex gap-2">
+                        <button type="submit" id="role-submit-btn" class="flex-1 bg-indigo-600 text-white text-xs font-bold px-3 py-2.5 rounded-xl">+ Crear Rol</button>
+                        <button type="button" id="role-cancel-btn" onclick="resetRoleForm()" class="hidden bg-slate-200 text-slate-700 text-xs font-bold px-3 py-2.5 rounded-xl">Cancelar</button>
+                    </div>
+                </form>
+                <div id="roles-list-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+            </div>
+
+            <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-3">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-lg font-extrabold text-slate-900">Directorio de Personal</h2>
+                    <button onclick="openEmployeeModal()" class="bg-emerald-600 text-white text-xs font-bold px-4 py-2 rounded-xl">+ Agregar</button>
+                </div>
+                <div id="config-staff-list" class="space-y-2"></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- NAV MÓVIL -->
+    <nav class="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-2 py-1.5 flex items-center justify-around">
+        <button id="mob-tab-payroll" onclick="switchTab('payroll')" class="flex flex-col items-center gap-0.5 py-1 px-3 text-indigo-600 font-bold text-[11px]">
+            <i data-lucide="users" class="w-5 h-5"></i><span>Nómina</span>
+        </button>
+        <button id="mob-tab-import" onclick="switchTab('import')" class="flex flex-col items-center gap-0.5 py-1 px-3 text-slate-500 text-[11px]">
+            <i data-lucide="fingerprint" class="w-5 h-5"></i><span>Excel IA</span>
+        </button>
+        <button onclick="toggleAIChat(true)" class="flex flex-col items-center justify-center w-12 h-12 -mt-6 rounded-2xl bg-gradient-to-br from-indigo-600 to-emerald-500 text-white shadow-lg">
+            <i data-lucide="bot" class="w-5 h-5"></i>
+        </button>
+        <button id="mob-tab-bonos" onclick="switchTab('bonos')" class="flex flex-col items-center gap-0.5 py-1 px-3 text-slate-500 text-[11px]">
+            <i data-lucide="gift" class="w-5 h-5"></i><span>Bonos</span>
+        </button>
+        <button id="mob-tab-config" onclick="switchTab('config')" class="flex flex-col items-center gap-0.5 py-1 px-3 text-slate-500 text-[11px]">
+            <i data-lucide="settings-2" class="w-5 h-5"></i><span>Roles</span>
+        </button>
+    </nav>
+
+    <!-- CHATBOT IA DINÁMICO -->
+    <div id="ai-chat-drawer" class="fixed inset-y-0 right-0 z-50 w-full sm:w-[410px] bg-white shadow-2xl border-l border-slate-200 translate-x-full transition-transform duration-300 flex flex-col">
+        <div class="px-5 py-4 bg-gradient-to-r from-slate-900 via-indigo-900 to-indigo-700 text-white flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-emerald-400/20 border border-emerald-300/40 flex items-center justify-center">
+                    <i data-lucide="bot" class="w-5 h-5 text-emerald-300"></i>
+                </div>
+                <div>
+                    <div class="text-sm font-extrabold">AulaBot IA</div>
+                    <div class="text-[11px] text-indigo-200">Consulta faltas, tardes, salidas y cálculos</div>
+                </div>
+            </div>
+            <button onclick="toggleAIChat(false)" class="p-1.5 rounded-xl bg-white/10 hover:bg-white/20">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+        </div>
+
+        <div class="px-4 py-2.5 bg-indigo-50/70 border-b border-indigo-100 flex flex-wrap gap-1.5">
+            <button onclick="askAIQuick('¿Cuánto es el total a pagar?')" class="text-[11px] font-bold bg-white border border-indigo-200 text-indigo-700 px-2.5 py-1 rounded-full">Total período</button>
+            <button onclick="askAIQuick('¿Quién tiene más faltas?')" class="text-[11px] font-bold bg-white border border-indigo-200 text-indigo-700 px-2.5 py-1 rounded-full">Más faltas</button>
+            <button onclick="askAIQuick('¿Cuánto toca de aguinaldo?')" class="text-[11px] font-bold bg-white border border-indigo-200 text-indigo-700 px-2.5 py-1 rounded-full">Aguinaldos</button>
+            <button onclick="askAIQuick('¿Cuándo se paga el bono vacacional?')" class="text-[11px] font-bold bg-white border border-indigo-200 text-indigo-700 px-2.5 py-1 rounded-full">Bono vac.</button>
+            <button onclick="askAIQuick('¿Qué puedes responder?')" class="text-[11px] font-bold bg-white border border-emerald-200 text-emerald-700 px-2.5 py-1 rounded-full">Ayuda</button>
+        </div>
+
+        <div id="ai-chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50">
+            <div class="bg-white border border-slate-200 rounded-2xl p-3.5 text-xs text-slate-700 leading-relaxed shadow-sm">
+                ¡Hola! Soy <strong>AulaBot IA</strong> 🤖. Entiendo preguntas naturales, memoria de conversación y cálculos legales LOTTT.<br><br>
+                Prueba preguntarme:<br>
+                • <em>"¿Cuántas faltas tuvo Ana?"</em> y luego <em>"¿Y cuánto le toca de aguinaldo?"</em><br>
+                • <em>"¿Quién llegó más tarde este período?"</em><br>
+                • <em>"¿Cuánto me falta por pagar en esta quincena?"</em><br>
+                • <em>"¿Cómo se calcula el bono vacacional o prestaciones?"</em>
+            </div>
+        </div>
+
+        <form onsubmit="handleAIChatSubmit(event)" class="p-3 bg-white border-t border-slate-200 flex gap-2">
+            <input id="ai-chat-input" type="text" required placeholder="Pregunta sobre faltas, tardes, pagos..." class="flex-1 bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+            <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 rounded-xl font-bold flex items-center justify-center">
+                <i data-lucide="send" class="w-4 h-4"></i>
+            </button>
+        </form>
+    </div>
+
+    <!-- MODAL AJUSTES -->
+    <div id="adjust-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4">
+        <div class="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden animate-fade-up">
+            <div class="px-5 py-4 bg-gradient-to-r from-indigo-600 to-indigo-800 text-white flex items-center justify-between">
+                <div>
+                    <h3 id="adj-emp-name" class="text-base font-extrabold">Docente</h3>
+                    <p id="adj-emp-meta" class="text-xs text-indigo-200"></p>
+                </div>
+                <button onclick="closeAdjustModal()" class="p-1.5 rounded-xl bg-white/15"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-5 overflow-y-auto space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="bg-slate-50 border rounded-xl p-3">
+                        <label class="text-[11px] font-bold text-slate-500 uppercase">Días trabajados</label>
+                        <input id="adj-days-input" type="number" step="0.5" min="0" onchange="updateAdjQuickField('daysWorked', this.value)" class="mt-1 w-full bg-white border rounded-lg px-2.5 py-1.5 text-sm font-extrabold">
+                    </div>
+                    <div class="bg-slate-50 border rounded-xl p-3">
+                        <label class="text-[11px] font-bold text-slate-500 uppercase">Faltas (días)</label>
+                        <input id="adj-abs-input" type="number" step="0.5" min="0" onchange="updateAdjQuickField('absences', this.value)" class="mt-1 w-full bg-white border rounded-lg px-2.5 py-1.5 text-sm font-extrabold text-rose-700">
+                    </div>
+                    <div class="bg-slate-50 border rounded-xl p-3">
+                        <label class="text-[11px] font-bold text-slate-500 uppercase">Días tarde</label>
+                        <input id="adj-late-days-input" type="number" min="0" onchange="updateAdjQuickField('tardeVeces', this.value)" class="mt-1 w-full bg-white border rounded-lg px-2.5 py-1.5 text-sm font-extrabold text-amber-700">
+                    </div>
+                    <div class="bg-slate-50 border rounded-xl p-3">
+                        <label class="text-[11px] font-bold text-slate-500 uppercase">Días salida temp.</label>
+                        <input id="adj-early-days-input" type="number" min="0" onchange="updateAdjQuickField('tempranaVeces', this.value)" class="mt-1 w-full bg-white border rounded-lg px-2.5 py-1.5 text-sm font-extrabold text-orange-700">
+                    </div>
+                </div>
+
+                <div class="bg-slate-50 rounded-2xl p-4 border space-y-2 text-sm">
+                    <div class="flex justify-between"><span>Base por días</span><span id="adj-sum-base" class="font-bold"></span></div>
+                    <div class="flex justify-between text-rose-700"><span>- Descuentos (faltas/tardes/temp.)</span><span id="adj-sum-auto-ded" class="font-bold"></span></div>
+                    <div class="flex justify-between text-emerald-700"><span>+ Bonos</span><span id="adj-sum-bonus" class="font-bold"></span></div>
+                    <div class="flex justify-between text-amber-700"><span>- Adelantos</span><span id="adj-sum-advance" class="font-bold"></span></div>
+                    <div class="flex justify-between text-rose-700"><span>- Descuentos manuales</span><span id="adj-sum-deduction" class="font-bold"></span></div>
+                    <div class="border-t pt-2 flex justify-between items-baseline">
+                        <span class="font-extrabold">NETO A PAGAR</span>
+                        <div class="text-right">
+                            <div id="adj-sum-net-bsv" class="text-xl font-black text-indigo-700"></div>
+                            <div id="adj-sum-net-usd" class="text-[11px] text-slate-500"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <form onsubmit="addAdjustmentItem(event, 'bonuses')" class="flex gap-2">
+                    <input id="input-bonuses-amount" type="number" step="0.01" min="0.01" required placeholder="Bono BSV" class="w-28 border rounded-xl px-3 py-2 text-xs font-bold">
+                    <input id="input-bonuses-note" type="text" placeholder="Concepto bono" class="flex-1 border rounded-xl px-3 py-2 text-xs">
+                    <button class="bg-emerald-600 text-white text-xs font-bold px-3 rounded-xl">+ Bono</button>
+                </form>
+                <form onsubmit="addAdjustmentItem(event, 'advances')" class="flex gap-2">
+                    <input id="input-advances-amount" type="number" step="0.01" min="0.01" required placeholder="Adelanto BSV" class="w-28 border rounded-xl px-3 py-2 text-xs font-bold">
+                    <input id="input-advances-note" type="text" placeholder="Nota adelanto" class="flex-1 border rounded-xl px-3 py-2 text-xs">
+                    <button class="bg-amber-600 text-white text-xs font-bold px-3 rounded-xl">- Adel.</button>
+                </form>
+                <form onsubmit="addAdjustmentItem(event, 'deductions')" class="flex gap-2">
+                    <input id="input-deductions-amount" type="number" step="0.01" min="0.01" required placeholder="Desc. BSV" class="w-28 border rounded-xl px-3 py-2 text-xs font-bold">
+                    <input id="input-deductions-note" type="text" placeholder="Motivo descuento" class="flex-1 border rounded-xl px-3 py-2 text-xs">
+                    <button class="bg-rose-600 text-white text-xs font-bold px-3 rounded-xl">- Desc.</button>
+                </form>
+                <div id="list-bonuses" class="space-y-1"></div>
+                <div id="list-advances" class="space-y-1"></div>
+                <div id="list-deductions" class="space-y-1"></div>
+            </div>
+            <div class="px-5 py-3 bg-slate-50 border-t flex justify-between">
+                <button onclick="openReceipt(currentAdjustEmpId)" class="text-xs font-bold text-indigo-700 hover:underline">Ver Recibo</button>
+                <button onclick="closeAdjustModal()" class="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl">Listo</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL EMPLEADO -->
+    <div id="employee-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-sm sm:p-4">
+        <div class="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-lg max-h-[92vh] overflow-y-auto animate-fade-up">
+            <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between sticky top-0">
+                <h3 id="employee-modal-title" class="text-base font-extrabold text-slate-900">Agregar Trabajador</h3>
+                <button onclick="closeEmployeeModal()" class="p-1 text-slate-400 hover:text-slate-600">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form onsubmit="saveEmployeeForm(event)" class="p-5 space-y-4">
+                <input type="hidden" id="emp-id">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div class="sm:col-span-2">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Nombre y Apellido *</label>
+                        <input id="emp-name" type="text" required placeholder="Ej: Prof. María González" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">ID del Huellero</label>
+                        <input id="emp-huellero-id" type="text" placeholder="Ej: 101" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Fecha de Ingreso (LOTTT)</label>
+                        <input id="emp-hire-date" type="date" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Rol / Cargo</label>
+                        <select id="emp-role" onchange="autoFillRateByRole()" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Tarifa por Día (BSV)</label>
+                        <input id="emp-rate-val" type="number" step="0.01" min="0" required class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Jornada diaria esperada (hrs)</label>
+                        <input id="emp-expected-hours" type="number" step="0.5" min="1" max="24" value="8" class="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                        <p class="text-[10px] text-slate-500 mt-0.5">Usada para calcular descuentos proporcionales</p>
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                    <button type="button" onclick="closeEmployeeModal()" class="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL NUEVA QUINCENA / MENSUALIDAD -->
+    <div id="quincena-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-fade-up">
+            <div class="px-5 py-4 bg-indigo-600 text-white flex items-center justify-between">
+                <h3 class="text-base font-bold flex items-center gap-2"><i data-lucide="calendar-plus" class="w-5 h-5"></i> Nuevo Período</h3>
+                <button onclick="closeNewQuincenaModal()" class="text-white/80 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <form onsubmit="createNewQuincena(event)" class="p-5 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Nombre del Período *</label>
+                    <input id="new-quincena-name" type="text" required placeholder="Ej: 1ra Quincena Enero 2027"
+                           class="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+                </div>
+                <p class="text-xs text-slate-600 bg-indigo-50 border border-indigo-200 rounded-xl p-3">
+                    Se conservarán todos tus roles, trabajadores y tarifas. Todos iniciarán como <strong>Debiendo</strong> con días y ajustes en cero.
+                </p>
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="closeNewQuincenaModal()" class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl">Crear</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL RECIBO -->
+    <div id="receipt-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-fade-up">
+            <div id="receipt-print-area" class="p-6 space-y-4 bg-white">
+                <div class="flex items-start justify-between border-b border-slate-200 pb-3">
+                    <div>
+                        <h3 class="text-lg font-extrabold text-slate-900">RECIBO DE PAGO</h3>
+                        <p id="rec-quincena" class="text-xs font-bold text-indigo-600"></p>
+                    </div>
+                    <div class="text-right text-[11px] text-slate-500">
+                        <div id="rec-date" class="font-bold text-slate-700"></div>
+                        <div>Tasa: <span id="rec-rate"></span> Bs/$</div>
+                        <span id="rec-status-badge" class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"></span>
+                    </div>
+                </div>
+                <div class="bg-slate-50 rounded-xl p-3 border border-slate-200">
+                    <div class="text-[10px] font-bold text-slate-500 uppercase">Trabajador</div>
+                    <div id="rec-name" class="text-base font-extrabold text-slate-900"></div>
+                    <div id="rec-role" class="text-xs font-semibold text-indigo-600"></div>
+                </div>
+                <div class="space-y-1.5 text-sm">
+                    <div class="flex justify-between"><span class="text-slate-600">Días (<span id="rec-days"></span>d × <span id="rec-daily"></span>)</span><span id="rec-base" class="font-bold"></span></div>
+                    <div class="flex justify-between text-rose-700"><span>- Incidencias IA (faltas/tardanzas/sal.)</span><span id="rec-auto-ded" class="font-bold"></span></div>
+                    <div class="flex justify-between text-emerald-700"><span>+ Bonos</span><span id="rec-bonus" class="font-bold"></span></div>
+                    <div class="flex justify-between text-amber-700"><span>- Adelantos</span><span id="rec-advance" class="font-bold"></span></div>
+                    <div class="flex justify-between text-rose-700"><span>- Descuentos manuales</span><span id="rec-deduction" class="font-bold"></span></div>
+                </div>
+                <div class="border-t-2 border-dashed border-slate-200 pt-3">
+                    <div class="flex justify-between items-baseline">
+                        <span class="text-xs font-extrabold text-slate-700">NETO A PAGAR (BSV)</span>
+                        <span id="rec-net-bsv" class="text-xl font-extrabold text-indigo-700"></span>
+                    </div>
+                    <div class="text-right text-[11px] font-medium text-slate-500" id="rec-net-usd"></div>
+                </div>
+                <div class="pt-8 grid grid-cols-2 gap-6 text-center text-[10px] text-slate-500">
+                    <div class="border-t border-slate-300 pt-1">Firma Administración</div>
+                    <div class="border-t border-slate-300 pt-1">Firma Conforme</div>
+                </div>
+            </div>
+            <div class="no-print px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+                <button onclick="closeReceiptModal()" class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200 rounded-xl">Cerrar</button>
+                <button onclick="window.print()" class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-indigo-600 text-white rounded-xl">
+                    <i data-lucide="printer" class="w-4 h-4"></i> Imprimir / PDF
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL CONFIRMACIÓN BIOMÉTRICA -->
+    <div id="biometric-confirm-modal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-slate-900/60 backdrop-blur-sm sm:p-4">
+        <div class="bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden animate-fade-up">
+            <div class="px-5 py-4 bg-gradient-to-r from-indigo-600 to-emerald-600 text-white flex items-center justify-between shrink-0">
+                <div>
+                    <h3 class="text-base font-extrabold flex items-center gap-2">
+                        <i data-lucide="scan-search" class="w-5 h-5"></i>
+                        Diagnóstico del Informe de Asistencia
+                    </h3>
+                    <p id="bio-modal-subtitle" class="text-xs text-indigo-100 mt-0.5"></p>
+                </div>
+                <button onclick="closeBiometricConfirmModal()" class="p-1.5 rounded-xl bg-white/15 hover:bg-white/25 transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-4 sm:p-5 overflow-y-auto flex-1 space-y-4">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-3">
+                        <div class="text-[10px] font-bold text-indigo-600 uppercase">Hoja Detectada</div>
+                        <div id="bio-diag-sheet" class="text-xs font-extrabold text-indigo-950 truncate mt-0.5">—</div>
+                    </div>
+                    <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+                        <div class="text-[10px] font-bold text-emerald-700 uppercase">Período (Fila 2)</div>
+                        <div id="bio-diag-period" class="text-xs font-extrabold text-emerald-950 truncate mt-0.5">—</div>
+                    </div>
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                        <div class="text-[10px] font-bold text-slate-500 uppercase">Trabajadores</div>
+                        <div id="bio-diag-count" class="text-sm font-extrabold text-slate-900 mt-0.5">0</div>
+                    </div>
+                    <div class="bg-amber-50 border border-amber-200 rounded-xl p-3">
+                        <div class="text-[10px] font-bold text-amber-700 uppercase">Cargos Nuevos</div>
+                        <div id="bio-diag-newroles" class="text-xs font-extrabold text-amber-900 truncate mt-0.5">0</div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <label class="flex items-start gap-2.5 cursor-pointer">
+                        <input id="bio-opt-update-quincena" type="checkbox" checked class="mt-0.5 rounded text-indigo-600">
+                        <span><strong>Actualizar nombre del período</strong> con el rango detectado en el archivo.</span>
+                    </label>
+                    <label class="flex items-start gap-2.5 cursor-pointer">
+                        <input id="bio-opt-format-names" type="checkbox" checked onchange="renderBiometricPreviewTable()" class="mt-0.5 rounded text-indigo-600">
+                        <span><strong>Separar nombres pegados</strong> (ej: <em>DanielRomero</em> → <em>Daniel Romero</em>).</span>
+                    </label>
+                    <label class="flex items-start gap-2.5 cursor-pointer">
+                        <input id="bio-opt-deduct-minutes" type="checkbox" checked class="mt-0.5 rounded text-indigo-600">
+                        <span><strong>Descontar minutos</strong> de tardanza y salida temprana automáticamente en BSV.</span>
+                    </label>
+                    <label class="flex items-start gap-2.5 cursor-pointer">
+                        <input id="bio-opt-deduct-absences" type="checkbox" checked class="mt-0.5 rounded text-indigo-600">
+                        <span><strong>Descontar días de Ausencia</strong> (faltas) automáticamente según tarifa diaria.</span>
+                    </label>
+                    <label class="flex items-start gap-2.5 cursor-pointer">
+                        <input id="bio-opt-use-std-if-zero" type="checkbox" checked class="mt-0.5 rounded text-indigo-600">
+                        <span><strong>Usar días estándar</strong> si el conteo real viene en 0.</span>
+                    </label>
+                    <label class="flex items-start gap-2.5 cursor-pointer sm:col-span-2">
+                        <input id="bio-opt-replace" type="checkbox" checked class="mt-0.5 rounded text-indigo-600">
+                        <span><strong>Reemplazar registros actuales</strong> de este período con los del Excel.</span>
+                    </label>
+                </div>
+
+                <div id="bio-diag-depts" class="flex flex-wrap gap-1.5"></div>
+
+                <div>
+                    <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">Vista previa de trabajadores detectados:</p>
+                    <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-64 overflow-y-auto">
+                        <table class="w-full text-xs text-left border-collapse">
+                            <thead class="bg-slate-100 sticky top-0 text-[10px] font-bold text-slate-600 uppercase">
+                                <tr>
+                                    <th class="py-2 px-3">ID</th>
+                                    <th class="py-2 px-3">Nombre</th>
+                                    <th class="py-2 px-3">Cargo</th>
+                                    <th class="py-2 px-3 text-center">Asist. (Est/Real)</th>
+                                    <th class="py-2 px-3 text-center">Ausencias</th>
+                                    <th class="py-2 px-3 text-center">Tardanza (min)</th>
+                                    <th class="py-2 px-3 text-center">Sal. Temp. (min)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="bio-preview-tbody" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
+                <button onclick="closeBiometricConfirmModal()" class="px-4 py-2 text-xs sm:text-sm font-bold text-slate-600 hover:bg-slate-200 rounded-xl">Cancelar</button>
+                <button onclick="applyBiometricSummaryImport()" class="inline-flex items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm transition active:scale-95">
+                    <i data-lucide="check-check" class="w-4 h-4"></i> Confirmar e Importar Todo
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container" class="fixed bottom-20 md:bottom-5 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        const STORAGE_KEY = 'aulapay_v2_state';
+        const COLOR_STYLES = {
+            indigo: 'bg-indigo-100 text-indigo-700 border-indigo-200',
+            emerald: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+            amber: 'bg-amber-100 text-amber-700 border-amber-200',
+            rose: 'bg-rose-100 text-rose-700 border-rose-200',
+            sky: 'bg-sky-100 text-sky-700 border-sky-200',
+            violet: 'bg-violet-100 text-violet-700 border-violet-200'
+        };
+
+        const DEFAULT_ROLES = [
+            { id: 'r-doc', name: 'Docente', rateDayBSV: 1800, color: 'indigo' },
+            { id: 'r-dir', name: 'Directivo', rateDayBSV: 2600, color: 'violet' },
+            { id: 'r-admin', name: 'Administración', rateDayBSV: 1500, color: 'sky' },
+            { id: 'r-obrer', name: 'Obrero', rateDayBSV: 1200, color: 'emerald' },
+            { id: 'r-port', name: 'Portero', rateDayBSV: 1150, color: 'rose' }
+        ];
+
+        const DEFAULT_EMPLOYEES = [
+            { id: 'e1', huelleroId: '1', name: 'Daniel Romero', roleId: 'r-dir', rateDayBSV: 2600, expectedHours: 8, hireDate: '2022-09-15' },
+            { id: 'e2', huelleroId: '2', name: 'Ana Morales', roleId: 'r-doc', rateDayBSV: 1800, expectedHours: 8, hireDate: '2023-10-01' },
+            { id: 'e3', huelleroId: '3', name: 'Elena Rojas', roleId: 'r-admin', rateDayBSV: 1500, expectedHours: 8, hireDate: '2024-09-16' },
+            { id: 'e4', huelleroId: '4', name: 'Pedro Castillo', roleId: 'r-obrer', rateDayBSV: 1200, expectedHours: 8, hireDate: '2026-03-02' }
+        ];
+
+        const DEFAULT_PERIODS = [
+            {
+                id: 'q-1', cycle: 'quincena', name: '1ra Quincena Diciembre 2026',
+                records: {
+                    'e1': { daysWorked: 11, hours: 88, absences: 0, tardeVeces: 0, tardeMin: 0, tempranaVeces: 0, tempranaMin: 0, earlyHours: 0, bonuses: [{ id: 'b1', amount: 1500, note: 'Puntualidad' }], advances: [], deductions: [], paid: true },
+                    'e2': { daysWorked: 10, hours: 80, absences: 1, tardeVeces: 2, tardeMin: 25, tempranaVeces: 1, tempranaMin: 40, earlyHours: 0.67, bonuses: [], advances: [{ id: 'a1', amount: 1200, note: 'Adelanto' }], deductions: [], paid: false },
+                    'e3': { daysWorked: 11, hours: 88, absences: 0, tardeVeces: 1, tardeMin: 10, tempranaVeces: 0, tempranaMin: 0, earlyHours: 0, bonuses: [], advances: [], deductions: [], paid: true },
+                    'e4': { daysWorked: 10, hours: 80, absences: 1, tardeVeces: 0, tardeMin: 0, tempranaVeces: 2, tempranaMin: 60, earlyHours: 1, bonuses: [], advances: [], deductions: [], paid: false }
+                }
+            },
+            {
+                id: 'm-1', cycle: 'mensualidad', name: 'Mensualidad Diciembre 2026',
+                records: {
+                    'e1': { daysWorked: 22, hours: 176, absences: 0, tardeVeces: 0, tardeMin: 0, tempranaVeces: 0, tempranaMin: 0, earlyHours: 0, bonuses: [], advances: [], deductions: [], paid: false },
+                    'e2': { daysWorked: 21, hours: 168, absences: 1, tardeVeces: 2, tardeMin: 25, tempranaVeces: 1, tempranaMin: 40, earlyHours: 0.67, bonuses: [], advances: [], deductions: [], paid: false },
+                    'e3': { daysWorked: 22, hours: 176, absences: 0, tardeVeces: 1, tardeMin: 10, tempranaVeces: 0, tempranaMin: 0, earlyHours: 0, bonuses: [], advances: [], deductions: [], paid: false },
+                    'e4': { daysWorked: 21, hours: 168, absences: 1, tardeVeces: 0, tardeMin: 0, tempranaVeces: 2, tempranaMin: 60, earlyHours: 1, bonuses: [], advances: [], deductions: [], paid: false }
+                }
+            }
+        ];
+
+        let state = {
+            exchangeRate: 60.00,
+            cycleMode: 'quincena',
+            deductAbsences: true,
+            aguinaldoDays: 30,
+            cestaticketUSD: 40,
+            bonosYear: 2026,
+            deductLateAndEarlyMinutes: true,
+            useStdIfRealZero: true,
+            roles: [],
+            employees: [],
+            activeQuincenaId: 'q-1',
+            quincenas: []
+        };
+
+        let activeRoleFilter = 'Todos';
+        let activeStatusFilter = 'Todos';
+        let currentAdjustEmpId = null;
+        let importedRows = [];
+        let importedHeaders = [];
+        let pendingBiometricData = null;
+        let chatLastEmpId = null;
+
+        function safeIcons() {
+            try {
+                if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                    window.lucide.createIcons();
+                }
+            } catch (_) {}
+        }
+
+        function hideSplash() {
+            const s = document.getElementById('app-splash-screen');
+            if (!s || s.classList.contains('splash-hide')) return;
+            s.classList.add('splash-hide');
+            setTimeout(() => { try { s.remove(); } catch (_) {} }, 420);
+        }
+
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    state = { ...state, ...parsed };
+                }
+                if (!Array.isArray(state.roles) || !state.roles.length) {
+                    state.roles = JSON.parse(JSON.stringify(DEFAULT_ROLES));
+                }
+                if (!Array.isArray(state.employees) || !state.employees.length) {
+                    state.employees = JSON.parse(JSON.stringify(DEFAULT_EMPLOYEES));
+                }
+                if (!Array.isArray(state.quincenas) || !state.quincenas.length) {
+                    state.quincenas = JSON.parse(JSON.stringify(DEFAULT_PERIODS));
+                }
+                saveState();
+            } catch (e) {
+                console.error('Error cargando estado:', e);
+                state.roles = JSON.parse(JSON.stringify(DEFAULT_ROLES));
+                state.employees = JSON.parse(JSON.stringify(DEFAULT_EMPLOYEES));
+                state.quincenas = JSON.parse(JSON.stringify(DEFAULT_PERIODS));
+                state.activeQuincenaId = 'q-1';
+            }
+        }
+
+        function saveState() {
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+        }
+
+        function getPeriodsForCycle() {
+            const list = state.quincenas.filter(q => (q.cycle || 'quincena') === state.cycleMode);
+            return list.length ? list : state.quincenas;
+        }
+
+        function getActiveQuincena() {
+            const list = getPeriodsForCycle();
+            let q = list.find(x => x.id === state.activeQuincenaId) || list[0];
+            if (q) state.activeQuincenaId = q.id;
+            return q;
+        }
+
+        function setCycleMode(mode) {
+            state.cycleMode = mode;
+            const list = getPeriodsForCycle();
+            if (list.length) state.activeQuincenaId = list[0].id;
+            saveState();
+            updateCycleButtons();
+            renderQuincenaSelect();
+            renderPayroll();
+        }
+
+        function updateCycleButtons() {
+            const qBtn = document.getElementById('cycle-btn-quincena');
+            const mBtn = document.getElementById('cycle-btn-mensualidad');
+            if (!qBtn || !mBtn) return;
+            if (state.cycleMode === 'quincena') {
+                qBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm transition';
+                mBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold text-slate-600 transition';
+            } else {
+                mBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm transition';
+                qBtn.className = 'px-3 py-1 rounded-lg text-xs font-semibold text-slate-600 transition';
+            }
+            const lbl = document.getElementById('kpi-cycle-label');
+            if (lbl) lbl.textContent = state.cycleMode === 'mensualidad' ? 'Mensualidad' : 'Quincena';
+        }
+
+        function stepPeriod(delta) {
+            const list = getPeriodsForCycle();
+            const cur = getActiveQuincena();
+            if (!cur || !list.length) return;
+            const idx = list.findIndex(x => x.id === cur.id);
+            const next = list[(idx + delta + list.length) % list.length];
+            if (next) switchQuincena(next.id);
+        }
+
+        function getRecord(empId) {
+            const q = getActiveQuincena();
+            if (!q.records) q.records = {};
+            if (!q.records[empId]) {
+                q.records[empId] = { daysWorked: 0, hours: 0, absences: 0, tardeVeces: 0, tardeMin: 0, tempranaVeces: 0, tempranaMin: 0, earlyHours: 0, bonuses: [], advances: [], deductions: [], paid: false };
+            }
+            return q.records[empId];
+        }
+
+        function getRoleById(id) {
+            return state.roles.find(r => r.id === id) || { name: 'Docente', rateDayBSV: 1500, color: 'indigo' };
+        }
+
+        function sumItems(arr) { return (arr || []).reduce((a, b) => a + (Number(b.amount) || 0), 0); }
+
+        function calcPayroll(emp) {
+            const rec = getRecord(emp.id);
+            const rateDay = Number(emp.rateDayBSV) || Number(getRoleById(emp.roleId).rateDayBSV) || 0;
+            const daysWorked = Number(rec.daysWorked) || 0;
+            const baseBSV = daysWorked * rateDay;
+
+            const absDedBSV = state.deductAbsences ? (Number(rec.absences) || 0) * rateDay : 0;
+            const expectedMin = (Number(emp.expectedHours) || 8) * 60;
+            const totalMin = (Number(rec.tardeMin) || 0) + (Number(rec.tempranaMin) || 0);
+            const minDedBSV = state.deductLateAndEarlyMinutes ? (totalMin / expectedMin) * rateDay : 0;
+            const autoDedBSV = absDedBSV + minDedBSV;
+
+            const bonusBSV = sumItems(rec.bonuses);
+            const advanceBSV = sumItems(rec.advances);
+            const manualDedBSV = sumItems(rec.deductions);
+            const netBSV = Math.max(0, baseBSV - autoDedBSV + bonusBSV - advanceBSV - manualDedBSV);
+            return { baseBSV, autoDedBSV, bonusBSV, advanceBSV, manualDedBSV, netBSV, netUSD: netBSV / (state.exchangeRate || 1) };
+        }
+
+        function formatBSV(v) { return 'Bs. ' + Number(v || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+        function formatUSD(v) { return '$' + Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+        function showToast(msg, type = 'success') {
+            const c = document.getElementById('toast-container');
+            if (!c) return;
+            const bg = { success: 'bg-emerald-600', info: 'bg-indigo-600', warning: 'bg-amber-600', error: 'bg-rose-600' }[type] || 'bg-indigo-600';
+            const el = document.createElement('div');
+            el.className = `pointer-events-auto ${bg} text-white px-4 py-2.5 rounded-xl shadow-lg text-xs font-bold animate-fade-up`;
+            el.textContent = msg;
+            c.appendChild(el);
+            setTimeout(() => el.remove(), 2800);
+        }
+
+        function switchTab(tabId) {
+            ['payroll', 'import', 'bonos', 'config'].forEach(t => {
+                const sec = document.getElementById(`tab-${t}`);
+                if (sec) sec.classList.toggle('hidden', t !== tabId);
+                const d = document.getElementById(`tab-btn-${t}`);
+                if (d) d.className = t === tabId ? 'flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-indigo-600 text-white' : 'flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100';
+                const m = document.getElementById(`mob-tab-${t}`);
+                if (m) m.className = t === tabId ? 'flex flex-col items-center gap-0.5 py-1 px-3 text-indigo-600 font-bold text-[11px]' : 'flex flex-col items-center gap-0.5 py-1 px-3 text-slate-500 text-[11px]';
+            });
+            if (tabId === 'bonos') renderBonosTab();
+            if (tabId === 'config') { renderRolesConfig(); renderConfigStaffList(); }
+            safeIcons();
+        }
+
+        function renderQuincenaSelect() {
+            const list = getPeriodsForCycle();
+            const aq = getActiveQuincena();
+            const sel = document.getElementById('quincena-select');
+            if (sel) sel.innerHTML = list.map(q => `<option value="${q.id}" ${aq && q.id === aq.id ? 'selected' : ''}>${q.name}</option>`).join('');
+            const pName = document.getElementById('progress-quincena-name');
+            if (pName) pName.textContent = aq ? aq.name : '';
+
+            const pills = document.getElementById('period-quick-pills');
+            if (pills) {
+                pills.innerHTML = list.map(q => {
+                    const active = aq && q.id === aq.id;
+                    return `<button onclick="switchQuincena('${q.id}')" class="px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap transition ${active ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'}">${q.name}</button>`;
+                }).join('');
+            }
+        }
+
+        function switchQuincena(id) {
+            state.activeQuincenaId = id;
+            saveState();
+            renderQuincenaSelect();
+            renderPayroll();
+        }
+
+        function openNewQuincenaModal() {
+            document.getElementById('new-quincena-name').value = '';
+            document.getElementById('quincena-modal').classList.replace('hidden', 'flex');
+        }
+        function closeNewQuincenaModal() { document.getElementById('quincena-modal').classList.replace('flex', 'hidden'); }
+
+        function createNewQuincena(e) {
+            e.preventDefault();
+            const name = document.getElementById('new-quincena-name').value.trim();
+            if (!name) return;
+            const id = (state.cycleMode === 'mensualidad' ? 'm-' : 'q-') + Date.now();
+            state.quincenas.push({ id, cycle: state.cycleMode, name, records: {} });
+            state.activeQuincenaId = id;
+            saveState();
+            closeNewQuincenaModal();
+            renderQuincenaSelect();
+            renderPayroll();
+            showToast(`Creado "${name}"`);
+        }
+
+        function renderRoleFilterChips() {
+            const c = document.getElementById('role-filter-container');
+            if (!c) return;
+            const chip = (id, label) => `<button onclick="setRoleFilter('${id}')" class="px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap ${activeRoleFilter === id ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}">${label}</button>`;
+            c.innerHTML = chip('Todos', 'Todos') + state.roles.map(r => chip(r.id, r.name)).join('');
+        }
+        function setRoleFilter(id) { activeRoleFilter = id; renderPayroll(); }
+        function setStatusFilter(st) {
+            activeStatusFilter = st;
+            document.querySelectorAll('.status-filter-btn').forEach(btn => {
+                const isAct = btn.getAttribute('data-status') === st;
+                btn.className = isAct
+                    ? 'status-filter-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm'
+                    : 'status-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600';
+            });
+            renderPayroll();
+        }
+
+        function renderPayroll() {
+            renderRoleFilterChips();
+            const qText = (document.getElementById('search-input')?.value || '').toLowerCase().trim();
+            const filtered = state.employees.filter(emp => {
+                const rec = getRecord(emp.id);
+                const role = getRoleById(emp.roleId);
+                const okRole = activeRoleFilter === 'Todos' || emp.roleId === activeRoleFilter;
+                const okStatus = activeStatusFilter === 'Todos' || (activeStatusFilter === 'Pagado' && rec.paid) || (activeStatusFilter === 'Pendiente' && !rec.paid);
+                const okText = emp.name.toLowerCase().includes(qText) || role.name.toLowerCase().includes(qText) || String(emp.huelleroId || '').toLowerCase().includes(qText);
+                return okRole && okStatus && okText;
+            });
+
+            const tbody = document.getElementById('payroll-tbody');
+            const mobile = document.getElementById('payroll-mobile-cards');
+            document.getElementById('empty-state')?.classList.toggle('hidden', filtered.length > 0);
+
+            if (tbody) {
+                tbody.innerHTML = filtered.map(emp => {
+                    const rec = getRecord(emp.id);
+                    const role = getRoleById(emp.roleId);
+                    const c = calcPayroll(emp);
+                    const cls = COLOR_STYLES[role.color] || COLOR_STYLES.indigo;
+                    return `
+                        <tr class="${rec.paid ? 'bg-emerald-50/25' : 'hover:bg-slate-50'}">
+                            <td class="py-3.5 px-4">
+                                <div class="font-bold text-slate-900">${emp.name}</div>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${cls}">${role.name}</span>
+                            </td>
+                            <td class="py-3.5 px-3 text-center font-extrabold text-slate-800">${rec.daysWorked || 0} d</td>
+                            <td class="py-3.5 px-3 text-right text-xs font-bold text-slate-600">${formatBSV(emp.rateDayBSV)}</td>
+                            <td class="py-3.5 px-3 text-center text-xs font-bold">
+                                <span class="text-rose-600">${rec.absences || 0}f</span> •
+                                <span class="text-amber-700">${rec.tardeVeces || 0}t</span> •
+                                <span class="text-orange-700">${rec.tempranaVeces || 0}s</span>
+                            </td>
+                            <td class="py-3.5 px-4 text-right bg-indigo-50/40">
+                                <div class="font-black text-indigo-900">${formatBSV(c.netBSV)}</div>
+                                <div class="text-[10px] text-slate-500">Ref: ${formatUSD(c.netUSD)}</div>
+                            </td>
+                            <td class="py-3.5 px-3 text-center">
+                                <button onclick="togglePaid('${emp.id}')" class="px-3 py-1 rounded-full text-xs font-bold ${rec.paid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${rec.paid ? 'Pagado' : 'Debiendo'}</button>
+                            </td>
+                            <td class="py-3.5 px-3 text-center">
+                                <button onclick="openAdjustModal('${emp.id}')" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-100 text-xs font-bold">Ajustes</button>
+                            </td>
+                        </tr>`;
+                }).join('');
+            }
+
+            if (mobile) {
+                mobile.innerHTML = filtered.map(emp => {
+                    const rec = getRecord(emp.id);
+                    const role = getRoleById(emp.roleId);
+                    const c = calcPayroll(emp);
+                    return `
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <div class="font-extrabold text-sm text-slate-900">${emp.name}</div>
+                                    <div class="text-[11px] text-slate-500">${role.name} • ${rec.daysWorked || 0} días • ${rec.absences || 0} faltas</div>
+                                </div>
+                                <button onclick="togglePaid('${emp.id}')" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${rec.paid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">${rec.paid ? 'Pagado' : 'Debiendo'}</button>
+                            </div>
+                            <div class="flex justify-between items-center pt-2 border-t border-slate-100">
+                                <div class="text-base font-black text-indigo-700">${formatBSV(c.netBSV)}</div>
+                                <button onclick="openAdjustModal('${emp.id}')" class="px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold">Ajustes</button>
+                            </div>
+                        </div>`;
+                }).join('');
+            }
+
+            updateKPIs();
+            safeIcons();
+        }
+
+        function updateKPIs() {
+            let total = 0, paid = 0, pending = 0, paidC = 0, days = 0, faltas = 0, tardes = 0, temp = 0;
+            state.employees.forEach(emp => {
+                const rec = getRecord(emp.id);
+                const c = calcPayroll(emp);
+                total += c.netBSV;
+                days += Number(rec.daysWorked) || 0;
+                faltas += Number(rec.absences) || 0;
+                tardes += Number(rec.tardeVeces) || 0;
+                temp += Number(rec.tempranaVeces) || 0;
+                if (rec.paid) { paid += c.netBSV; paidC++; } else { pending += c.netBSV; }
+            });
+            const rate = state.exchangeRate || 1;
+            document.getElementById('kpi-total-bsv').textContent = formatBSV(total);
+            document.getElementById('kpi-total-usd').textContent = `Ref: ${formatUSD(total / rate)}`;
+            document.getElementById('kpi-paid-bsv').textContent = formatBSV(paid);
+            document.getElementById('kpi-paid-usd').textContent = `Ref: ${formatUSD(paid / rate)}`;
+            document.getElementById('kpi-paid-count').textContent = `${paidC} pers.`;
+            document.getElementById('kpi-pending-bsv').textContent = formatBSV(pending);
+            document.getElementById('kpi-pending-usd').textContent = `Ref: ${formatUSD(pending / rate)}`;
+            document.getElementById('kpi-pending-count').textContent = `${state.employees.length - paidC} pers.`;
+            document.getElementById('kpi-total-days').textContent = `${days} días`;
+            document.getElementById('kpi-incidents-summary').textContent = `${faltas} faltas • ${tardes} tardes • ${temp} temp.`;
+            const pct = state.employees.length ? Math.round((paidC / state.employees.length) * 100) : 0;
+            document.getElementById('progress-percent').textContent = `${pct}%`;
+            document.getElementById('progress-bar-fill').style.width = `${pct}%`;
+        }
+
+        function togglePaid(id) {
+            const rec = getRecord(id);
+            rec.paid = !rec.paid;
+            saveState();
+            renderPayroll();
+        }
+
+        // MODAL AJUSTES
+        function openAdjustModal(empId) {
+            currentAdjustEmpId = empId;
+            refreshAdjustModal();
+            document.getElementById('adjust-modal').classList.replace('hidden', 'flex');
+        }
+        function closeAdjustModal() { document.getElementById('adjust-modal').classList.replace('flex', 'hidden'); currentAdjustEmpId = null; }
+
+        function renderAdjustmentLists(rec) {
+            ['bonuses', 'advances', 'deductions'].forEach(key => {
+                const container = document.getElementById(`list-${key}`);
+                if (!container) return;
+                const items = rec[key] || [];
+                const color = key === 'bonuses' ? 'emerald' : (key === 'advances' ? 'amber' : 'rose');
+                container.innerHTML = items.map(it => `
+                    <div class="flex items-center justify-between text-xs bg-${color}-50 border border-${color}-200 rounded-lg px-2.5 py-1.5">
+                        <span class="font-semibold text-${color}-900">${it.note || (key === 'bonuses' ? 'Bono' : key === 'advances' ? 'Adelanto' : 'Descuento')}: <strong>${formatBSV(it.amount)}</strong></span>
+                        <button onclick="removeAdjustmentItem('${key}', '${it.id}')" class="text-rose-600 font-bold hover:underline">Quitar</button>
+                    </div>`).join('');
+            });
+        }
+
+        function removeAdjustmentItem(key, itemId) {
+            if (!currentAdjustEmpId) return;
+            const rec = getRecord(currentAdjustEmpId);
+            rec[key] = (rec[key] || []).filter(i => i.id !== itemId);
+            saveState();
+            refreshAdjustModal();
+            renderPayroll();
+        }
+
+        function refreshAdjustModal() {
+            const emp = state.employees.find(e => e.id === currentAdjustEmpId);
+            if (!emp) return;
+            const rec = getRecord(emp.id);
+            const role = getRoleById(emp.roleId);
+            const c = calcPayroll(emp);
+            document.getElementById('adj-emp-name').textContent = emp.name;
+            document.getElementById('adj-emp-meta').textContent = `${role.name} • Tarifa: ${formatBSV(emp.rateDayBSV)}/día`;
+            document.getElementById('adj-days-input').value = rec.daysWorked || 0;
+            document.getElementById('adj-abs-input').value = rec.absences || 0;
+            document.getElementById('adj-late-days-input').value = rec.tardeVeces || 0;
+            document.getElementById('adj-early-days-input').value = rec.tempranaVeces || 0;
+            document.getElementById('adj-sum-base').textContent = formatBSV(c.baseBSV);
+            document.getElementById('adj-sum-auto-ded').textContent = '-' + formatBSV(c.autoDedBSV);
+            document.getElementById('adj-sum-bonus').textContent = '+' + formatBSV(c.bonusBSV);
+            document.getElementById('adj-sum-advance').textContent = '-' + formatBSV(c.advanceBSV);
+            document.getElementById('adj-sum-deduction').textContent = '-' + formatBSV(c.manualDedBSV);
+            document.getElementById('adj-sum-net-bsv').textContent = formatBSV(c.netBSV);
+            document.getElementById('adj-sum-net-usd').textContent = `Ref: ${formatUSD(c.netUSD)}`;
+            renderAdjustmentLists(rec);
+        }
+
+        function updateAdjQuickField(field, val) {
+            if (!currentAdjustEmpId) return;
+            getRecord(currentAdjustEmpId)[field] = Math.max(0, parseFloat(val) || 0);
+            saveState();
+            refreshAdjustModal();
+            renderPayroll();
+        }
+
+        function addAdjustmentItem(e, key) {
+            e.preventDefault();
+            if (!currentAdjustEmpId) return;
+            const amt = parseFloat(document.getElementById(`input-${key}-amount`).value) || 0;
+            const note = document.getElementById(`input-${key}-note`).value.trim();
+            if (amt <= 0) return;
+            const rec = getRecord(currentAdjustEmpId);
+            rec[key] = rec[key] || [];
+            rec[key].push({ id: 'i-' + Date.now(), amount: amt, note });
+            document.getElementById(`input-${key}-amount`).value = '';
+            document.getElementById(`input-${key}-note`).value = '';
+            saveState();
+            refreshAdjustModal();
+            renderPayroll();
+            showToast('Ajuste guardado');
+        }
+
+        // ROLES & EMPLEADOS
+        function renderRolesConfig() {
+            const grid = document.getElementById('roles-list-grid');
+            if (!grid) return;
+            grid.innerHTML = state.roles.map(r => `
+                <div class="border rounded-2xl p-3.5 bg-white flex justify-between items-center">
+                    <div>
+                        <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${COLOR_STYLES[r.color] || COLOR_STYLES.indigo}">${r.name}</span>
+                        <div class="text-xs font-bold mt-1.5">${formatBSV(r.rateDayBSV)} / día</div>
+                    </div>
+                    <button onclick="editRole('${r.id}')" class="text-xs font-bold text-indigo-600">Editar</button>
+                </div>`).join('');
+        }
+
+        function saveRole(e) {
+            e.preventDefault();
+            const id = document.getElementById('role-edit-id').value;
+            const name = document.getElementById('role-name-input').value.trim();
+            const rateDayBSV = Math.max(0, parseFloat(document.getElementById('role-rate-input').value) || 0);
+            const color = document.getElementById('role-color-input').value;
+            if (id) {
+                const r = state.roles.find(x => x.id === id);
+                if (r) { r.name = name; r.rateDayBSV = rateDayBSV; r.color = color; }
+            } else {
+                state.roles.push({ id: 'r-' + Date.now(), name, rateDayBSV, color });
+            }
+            resetRoleForm(); saveState(); renderRolesConfig(); renderPayroll(); showToast('Rol guardado');
+        }
+
+        function editRole(id) {
+            const r = state.roles.find(x => x.id === id);
+            if (!r) return;
+            document.getElementById('role-edit-id').value = r.id;
+            document.getElementById('role-name-input').value = r.name;
+            document.getElementById('role-rate-input').value = r.rateDayBSV;
+            document.getElementById('role-color-input').value = r.color;
+            document.getElementById('role-submit-btn').textContent = 'Guardar';
+            document.getElementById('role-cancel-btn').classList.remove('hidden');
+        }
+
+        function resetRoleForm() {
+            document.getElementById('role-edit-id').value = '';
+            document.getElementById('role-name-input').value = '';
+            document.getElementById('role-rate-input').value = '';
+            document.getElementById('role-submit-btn').textContent = '+ Crear Rol';
+            document.getElementById('role-cancel-btn').classList.add('hidden');
+        }
+
+        function openEmployeeModal(id = null) {
+            const sel = document.getElementById('emp-role');
+            sel.innerHTML = state.roles.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+            document.getElementById('employee-modal-title').textContent = id ? 'Editar Trabajador' : 'Agregar Trabajador';
+            if (id) {
+                const emp = state.employees.find(e => e.id === id);
+                document.getElementById('emp-id').value = emp.id;
+                document.getElementById('emp-name').value = emp.name;
+                document.getElementById('emp-huellero-id').value = emp.huelleroId || '';
+                document.getElementById('emp-hire-date').value = emp.hireDate || '2025-09-15';
+                document.getElementById('emp-role').value = emp.roleId;
+                document.getElementById('emp-rate-val').value = emp.rateDayBSV;
+                document.getElementById('emp-expected-hours').value = emp.expectedHours || 8;
+            } else {
+                document.getElementById('emp-id').value = '';
+                document.getElementById('emp-name').value = '';
+                document.getElementById('emp-huellero-id').value = '';
+                document.getElementById('emp-hire-date').value = new Date().toISOString().slice(0, 10);
+                document.getElementById('emp-rate-val').value = state.roles[0]?.rateDayBSV || 1500;
+                document.getElementById('emp-expected-hours').value = 8;
+            }
+            document.getElementById('employee-modal').classList.replace('hidden', 'flex');
+        }
+        function closeEmployeeModal() { document.getElementById('employee-modal').classList.replace('flex', 'hidden'); }
+        function autoFillRateByRole() {
+            if (document.getElementById('emp-id').value) return;
+            document.getElementById('emp-rate-val').value = getRoleById(document.getElementById('emp-role').value).rateDayBSV || 0;
+        }
+        function saveEmployeeForm(e) {
+            e.preventDefault();
+            const id = document.getElementById('emp-id').value;
+            const data = {
+                name: document.getElementById('emp-name').value.trim(),
+                huelleroId: document.getElementById('emp-huellero-id').value.trim(),
+                hireDate: document.getElementById('emp-hire-date').value || '2025-09-15',
+                roleId: document.getElementById('emp-role').value,
+                rateDayBSV: Math.max(0, parseFloat(document.getElementById('emp-rate-val').value) || 0),
+                expectedHours: Math.max(1, parseFloat(document.getElementById('emp-expected-hours').value) || 8)
+            };
+            if (id) {
+                const i = state.employees.findIndex(x => x.id === id);
+                if (i !== -1) state.employees[i] = { ...state.employees[i], ...data };
+            } else {
+                state.employees.push({ id: 'e-' + Date.now(), ...data });
+            }
+            saveState(); closeEmployeeModal(); renderPayroll(); renderConfigStaffList(); showToast('Personal guardado');
+        }
+
+        function renderConfigStaffList() {
+            const list = document.getElementById('config-staff-list');
+            if (!list) return;
+            list.innerHTML = state.employees.map(emp => {
+                const role = getRoleById(emp.roleId);
+                return `<div class="flex justify-between items-center p-3 border rounded-xl bg-slate-50">
+                    <div><div class="font-bold text-sm">${emp.name}</div><div class="text-xs text-slate-500">${role.name} • ${formatBSV(emp.rateDayBSV)}/día</div></div>
+                    <button onclick="openEmployeeModal('${emp.id}')" class="text-xs font-bold text-indigo-600">Editar</button>
+                </div>`;
+            }).join('');
+        }
+
+        // CHATBOT IA DINÁMICO
+        function toggleAIChat(open) {
+            document.getElementById('ai-chat-drawer').classList.toggle('translate-x-full', !open);
+            safeIcons();
+        }
+        function askAIQuick(q) {
+            document.getElementById('ai-chat-input').value = q;
+            handleAIChatSubmit(new Event('submit'));
+        }
+        function handleAIChatSubmit(e) {
+            e.preventDefault();
+            const inp = document.getElementById('ai-chat-input');
+            const q = inp.value.trim();
+            if (!q) return;
+            inp.value = '';
+            appendChatMsg(q, 'user');
+            const reply = answerPayrollAI(q);
+            appendChatMsg(reply, 'bot');
+        }
+        function appendChatMsg(text, sender) {
+            const box = document.getElementById('ai-chat-messages');
+            const el = document.createElement('div');
+            el.className = sender === 'user'
+                ? 'ml-auto max-w-[85%] bg-indigo-600 text-white rounded-2xl px-3.5 py-2.5 text-xs font-semibold'
+                : 'mr-auto max-w-[92%] bg-white border border-slate-200 text-slate-800 rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-sm whitespace-pre-line';
+            el.textContent = text;
+            box.appendChild(el);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        // BONOS LEGALES (LOTTT VENEZUELA)
+        function getSeniority(hireDateStr, refYear) {
+            const year = Number(refYear) || Number(state.bonosYear) || new Date().getFullYear();
+            const refDate = new Date(year, 11, 31);
+            const hd = hireDateStr ? new Date(hireDateStr + 'T00:00:00') : new Date(year - 1, 8, 15);
+            if (isNaN(hd.getTime())) return { years: 1, monthsThisYear: 12, label: '1 año' };
+            let years = refDate.getFullYear() - hd.getFullYear();
+            const mDiff = refDate.getMonth() - hd.getMonth();
+            if (mDiff < 0 || (mDiff === 0 && refDate.getDate() < hd.getDate())) years--;
+            years = Math.max(0, years);
+
+            let monthsThisYear = 12;
+            if (hd.getFullYear() === year) {
+                monthsThisYear = Math.max(1, 12 - hd.getMonth());
+            } else if (hd.getFullYear() > year) {
+                monthsThisYear = 0;
+            }
+            const label = years >= 1 ? `${years} año${years > 1 ? 's' : ''}` : `${monthsThisYear} mes${monthsThisYear !== 1 ? 'es' : ''}`;
+            return { years, monthsThisYear, label };
+        }
+
+        function calcLegalBonuses(emp) {
+            const rateDay = Number(emp.rateDayBSV) || Number(getRoleById(emp.roleId).rateDayBSV) || 0;
+            const sen = getSeniority(emp.hireDate, state.bonosYear);
+            const agDaysCfg = Math.min(120, Math.max(30, Number(state.aguinaldoDays) || 30));
+            const aguinaldoDaysEff = Math.round((agDaysCfg * (sen.monthsThisYear / 12)) * 10) / 10;
+            const aguinaldoBSV = rateDay * aguinaldoDaysEff;
+
+            const vacDays = sen.years >= 1 ? Math.min(30, 15 + Math.max(0, sen.years - 1)) : 0;
+            const vacacionalBSV = rateDay * vacDays;
+
+            const cestaticketUSD = Number(state.cestaticketUSD) || 0;
+            const cestaticketBSV = cestaticketUSD * (Number(state.exchangeRate) || 1);
+
+            const alicuotaAg = rateDay * (agDaysCfg / 360);
+            const alicuotaVac = rateDay * ((Math.min(30, 15 + Math.max(0, sen.years - 1))) / 360);
+            const integralDayBSV = rateDay + alicuotaAg + alicuotaVac;
+            const prestacionesTrimBSV = integralDayBSV * 15;
+
+            return { sen, aguinaldoDaysEff, aguinaldoBSV, vacDays, vacacionalBSV, cestaticketUSD, cestaticketBSV, integralDayBSV, prestacionesTrimBSV };
+        }
+
+        function updateBonosConfig() {
+            state.aguinaldoDays = Math.min(120, Math.max(30, parseFloat(document.getElementById('cfg-aguinaldo-days').value) || 30));
+            state.cestaticketUSD = Math.max(0, parseFloat(document.getElementById('cfg-cestaticket-usd').value) || 0);
+            state.bonosYear = parseInt(document.getElementById('cfg-bonos-year').value, 10) || 2026;
+            saveState();
+            renderBonosTab();
+        }
+
+        function renderBonosTab() {
+            const agEl = document.getElementById('cfg-aguinaldo-days');
+            const ctEl = document.getElementById('cfg-cestaticket-usd');
+            const yrEl = document.getElementById('cfg-bonos-year');
+            if (agEl) agEl.value = state.aguinaldoDays || 30;
+            if (ctEl) ctEl.value = state.cestaticketUSD ?? 40;
+            if (yrEl) yrEl.value = state.bonosYear || 2026;
+
+            const now = new Date();
+            const m = now.getMonth();
+            const banner = document.getElementById('bonos-alerts-banner');
+            let alertTitle = 'Calendario LOTTT al día';
+            let alertText = 'Próximo hito legal: Cestaticket mensual al cierre de mes y garantía trimestral de prestaciones.';
+            if (m === 11) {
+                alertTitle = '🎄 Temporada de Aguinaldos / Utilidades (Diciembre)';
+                alertText = 'La LOTTT establece el pago de al menos 30 días de salario en los primeros 15 días de diciembre (Arts. 131 y 132).';
+            } else if (m === 6 || m === 7) {
+                alertTitle = '🏖️ Temporada de Vacaciones y Bono Vacacional';
+                alertText = 'Al cierre del año escolar corresponde pagar días de disfrute (Art. 190) y Bono Vacacional (Art. 192: 15 días + 1 por año).';
+            }
+            if (banner) {
+                banner.innerHTML = `<div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"><div><div class="text-sm font-black">${alertTitle}</div><p class="text-xs text-indigo-100 mt-0.5">${alertText}</p></div><span class="text-[11px] font-bold bg-white/15 px-3 py-1 rounded-full self-start">${now.toLocaleDateString('es-VE')}</span></div>`;
+            }
+
+            const tbody = document.getElementById('bonos-tbody');
+            if (tbody) {
+                tbody.innerHTML = state.employees.map(emp => {
+                    const b = calcLegalBonuses(emp);
+                    return `
+                        <tr class="hover:bg-slate-50">
+                            <td class="py-3 px-4">
+                                <div class="font-bold text-slate-900">${emp.name}</div>
+                                <div class="text-[10px] text-slate-500">Ingreso: ${emp.hireDate || '—'}</div>
+                            </td>
+                            <td class="py-3 px-3 text-center font-bold text-indigo-700">${b.sen.label}</td>
+                            <td class="py-3 px-3 text-right">
+                                <div class="font-extrabold text-emerald-700">${formatBSV(b.aguinaldoBSV)}</div>
+                                <div class="text-[10px] text-slate-500">${b.aguinaldoDaysEff} días</div>
+                            </td>
+                            <td class="py-3 px-3 text-right">
+                                <div class="font-extrabold text-indigo-700">${formatBSV(b.vacacionalBSV)}</div>
+                                <div class="text-[10px] text-slate-500">${b.vacDays} días</div>
+                            </td>
+                            <td class="py-3 px-3 text-right">
+                                <div class="font-extrabold text-amber-700">${formatUSD(b.cestaticketUSD)}</div>
+                                <div class="text-[10px] text-slate-500">${formatBSV(b.cestaticketBSV)}</div>
+                            </td>
+                            <td class="py-3 px-3 text-right">
+                                <div class="font-extrabold text-sky-700">${formatBSV(b.prestacionesTrimBSV)}</div>
+                                <div class="text-[10px] text-slate-500">15d sal. int.</div>
+                            </td>
+                            <td class="py-3 px-3 text-center">
+                                <button onclick="sendAguinaldoToPayroll('${emp.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-bold">+ Aguinaldo</button>
+                            </td>
+                        </tr>`;
+                }).join('');
+            }
+            safeIcons();
+        }
+
+        function sendAguinaldoToPayroll(empId) {
+            const emp = state.employees.find(e => e.id === empId);
+            if (!emp) return;
+            const b = calcLegalBonuses(emp);
+            const rec = getRecord(emp.id);
+            rec.bonuses = rec.bonuses || [];
+            rec.bonuses.push({ id: 'ag-' + Date.now(), amount: Math.round(b.aguinaldoBSV * 100) / 100, note: `Aguinaldo ${state.bonosYear} (${b.aguinaldoDaysEff}d)` });
+            saveState();
+            renderPayroll();
+            showToast(`Aguinaldo agregado a la nómina de ${emp.name}`);
+        }
+
+        function exportBonosToExcel() {
+            if (!window.XLSX) { showToast('Librería Excel no disponible sin conexión', 'error'); return; }
+            const rows = state.employees.map(emp => {
+                const b = calcLegalBonuses(emp);
+                return {
+                    'Trabajador': emp.name,
+                    'Fecha Ingreso': emp.hireDate || '',
+                    'Antigüedad': b.sen.label,
+                    'Tarifa Diaria (BSV)': emp.rateDayBSV,
+                    'Días Aguinaldo': b.aguinaldoDaysEff,
+                    'Aguinaldo (BSV)': Number(b.aguinaldoBSV.toFixed(2)),
+                    'Días Bono Vacacional': b.vacDays,
+                    'Bono Vacacional (BSV)': Number(b.vacacionalBSV.toFixed(2)),
+                    'Cestaticket Mensual (USD)': b.cestaticketUSD,
+                    'Prestaciones Trim. (BSV)': Number(b.prestacionesTrimBSV.toFixed(2))
+                };
+            });
+            const ws = XLSX.utils.json_to_sheet(rows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Bonos Legales LOTTT');
+            XLSX.writeFile(wb, `Bonos_Legales_LOTTT_${state.bonosYear}.xlsx`);
+            showToast('Bonos legales exportados a Excel');
+        }
+
+        // AULABOT IA v4 (CONVERSACIONAL + MEMORIA + LOTTT)
+        function normAI(s) {
+            return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        }
+
+        function findEmployeeInQuery(nq) {
+            let best = null;
+            let bestScore = 0;
+            state.employees.forEach(e => {
+                const ne = normAI(e.name);
+                if (nq.includes(ne)) { best = e; bestScore = 100; return; }
+                const parts = ne.split(/\s+/).filter(p => p.length >= 3);
+                let hits = 0;
+                parts.forEach(p => { if (nq.includes(p)) hits++; });
+                if (hits > bestScore) { bestScore = hits; best = e; }
+            });
+            return best;
+        }
+
+        function answerPayrollAI(query) {
+            const nq = normAI(query);
+            const aq = getActiveQuincena();
+
+            if (/^(hola|buenas|buenos dias|buenas tardes|buenas noches|hey|klk|que tal|epale)\b/.test(nq)) {
+                return `¡Hola! 👋 Soy AulaBot IA, tu asistente de nómina escolar.\nEstoy viendo el período "${aq.name}". Pregúntame por cualquier docente, faltas, llegadas tarde, aguinaldos, vacaciones o totales.`;
+            }
+            if (/(gracias|muchas gracias|excelente|perfecto|chevere|genial|listo)/.test(nq) && nq.length < 28) {
+                return '¡A la orden! 🙌 Si necesitas sacar otra cuenta o revisar un bono legal, aquí estoy.';
+            }
+            if (/(quien eres|que puedes hacer|ayuda|que puedes responder|como funcionas)/.test(nq)) {
+                return [
+                    'Soy AulaBot IA, integrado directo a los datos de AulaPay. Puedo ayudarte con:',
+                    '',
+                    '1) Asistencia: "¿Cuántas faltas tuvo Ana?" o "¿Quién llegó más tarde?"',
+                    '2) Cálculos: "¿Cuánto es el total?", "¿Cuánto me falta por pagar?", "¿Cuál es el pago neto de Pedro?"',
+                    '3) Bonos legales (LOTTT): aguinaldo/utilidades, bono vacacional, cestaticket, prestaciones y sus fechas.',
+                    '4) Seguimiento: si me preguntas por alguien, luego puedes decir "¿y su aguinaldo?" o "¿y cuánto cobra?" sin repetir el nombre.'
+                ].join('\n');
+            }
+
+            let emp = findEmployeeInQuery(nq);
+            const usesPronoun = /\b(el|ella|su|le|ese|esa|mismo|misma|y cuanto|y su|y sus)\b/.test(nq);
+            if (!emp && usesPronoun && chatLastEmpId) {
+                emp = state.employees.find(e => e.id === chatLastEmpId) || null;
+            }
+            if (emp) chatLastEmpId = emp.id;
+
+            if (/(aguinaldo|utilidad|fin de ano|navidad)/.test(nq)) {
+                if (emp) {
+                    const b = calcLegalBonuses(emp);
+                    return `🎄 Aguinaldo de ${emp.name} (${state.bonosYear}):\n• Antigüedad: ${b.sen.label}\n• Días correspondientes: ${b.aguinaldoDaysEff} días (sobre base de ${state.aguinaldoDays} días/año)\n• Monto estimado: ${formatBSV(b.aguinaldoBSV)} (Ref: ${formatUSD(b.aguinaldoBSV / (state.exchangeRate || 1))})\n• Fecha legal: primeros 15 días de diciembre (Arts. 131 y 132 LOTTT).`;
+                }
+                const totAg = state.employees.reduce((s, e) => s + calcLegalBonuses(e).aguinaldoBSV, 0);
+                const lines = state.employees.map(e => {
+                    const b = calcLegalBonuses(e);
+                    return `• ${e.name}: ${b.aguinaldoDaysEff}d → ${formatBSV(b.aguinaldoBSV)}`;
+                });
+                return `🎄 Aguinaldos / Utilidades (${state.bonosYear}):\n${lines.join('\n')}\n\nTotal estimado: ${formatBSV(totAg)}\n📅 Fecha tope: 15 de diciembre.`;
+            }
+
+            if (/(vacacion|bono vacacional)/.test(nq)) {
+                if (emp) {
+                    const b = calcLegalBonuses(emp);
+                    return `🏖️ Bono Vacacional de ${emp.name}:\n• Antigüedad: ${b.sen.label}\n• Días que le tocan: ${b.vacDays} días (15 + 1 por año tras el 1ro, tope 30)\n• Monto estimado: ${formatBSV(b.vacacionalBSV)} (Ref: ${formatUSD(b.vacacionalBSV / (state.exchangeRate || 1))})\n• Se paga al iniciar las vacaciones (julio/agosto en colegios). Art. 192 LOTTT.`;
+                }
+                const totVac = state.employees.reduce((s, e) => s + calcLegalBonuses(e).vacacionalBSV, 0);
+                return `🏖️ Bono Vacacional (Art. 192 LOTTT):\n• Fórmula: 15 días de salario normal + 1 día por cada año adicional de servicio (tope 30 días).\n• Se paga al iniciar las vacaciones (normalmente julio/agosto al cerrar el año escolar).\n• Total estimado de todo el personal: ${formatBSV(totVac)}.`;
+            }
+
+            if (/(cestaticket|alimentacion|cesta ticket)/.test(nq)) {
+                const bs = (Number(state.cestaticketUSD) || 0) * (Number(state.exchangeRate) || 1);
+                return `🍽️ Cestaticket Socialista:\n• Configurado en: ${formatUSD(state.cestaticketUSD)}/mes (${formatBSV(bs)} a tasa ${state.exchangeRate})\n• Se paga mensualmente y es de carácter NO salarial (no entra en el cálculo de utilidades, vacaciones ni prestaciones).`;
+            }
+
+            if (/(prestacion|liquidacion|salario integral)/.test(nq)) {
+                if (emp) {
+                    const b = calcLegalBonuses(emp);
+                    return `🏛️ Prestaciones de ${emp.name} (Art. 142 LOTTT):\n• Salario diario integral: ${formatBSV(b.integralDayBSV)}\n• Garantía trimestral (15 días): ${formatBSV(b.prestacionesTrimBSV)}\n• Se acredita cada trimestre.`;
+                }
+                return `🏛️ Prestaciones Sociales (Art. 142 LOTTT):\n• Se acreditan 15 días de salario integral por trimestre (60 días al año).\n• El salario integral suma: salario diario + alícuota de utilidades + alícuota de bono vacacional.\n• Pregúntame por un docente específico para ver su monto exacto.`;
+            }
+
+            if (/(quien|cual).*(mas|mayor).*(falta|ausenc)/.test(nq) || nq.includes('mas faltas')) {
+                const sorted = [...state.employees].sort((a, b) => (getRecord(b.id).absences || 0) - (getRecord(a.id).absences || 0));
+                const top = sorted[0];
+                const r = top ? getRecord(top.id) : null;
+                return top
+                    ? `🚨 Con más faltas en ${aq.name}:\n• ${top.name}: ${r.absences || 0} falta(s)\n\nLe sigue:\n${sorted.slice(1, 3).map(e => `• ${e.name}: ${getRecord(e.id).absences || 0} falta(s)`).join('\n')}`
+                    : 'No hay personal registrado.';
+            }
+
+            if (/(quien|cual).*(mas|mayor).*(tarde|tardanz|retras)/.test(nq) || nq.includes('mas tarde')) {
+                const sorted = [...state.employees].sort((a, b) => (getRecord(b.id).tardeVeces || 0) - (getRecord(a.id).tardeVeces || 0));
+                const top = sorted[0];
+                const r = top ? getRecord(top.id) : null;
+                return top
+                    ? `⏰ Con más llegadas tarde en ${aq.name}:\n• ${top.name}: ${r.tardeVeces || 0} día(s) tarde (${r.tardeMin || 0} min)`
+                    : 'No hay personal registrado.';
+            }
+
+            if (/(quien|cual).*(debe|pendiente|falta por pagar)/.test(nq)) {
+                const pend = state.employees.filter(e => !getRecord(e.id).paid);
+                if (!pend.length) return `✅ ¡Todo pagado! No queda nadie pendiente en ${aq.name}.`;
+                return `⏳ Pendientes por pagar en ${aq.name} (${pend.length}):\n` + pend.map(e => `• ${e.name}: ${formatBSV(calcPayroll(e).netBSV)}`).join('\n');
+            }
+
+            if (emp) {
+                const rec = getRecord(emp.id);
+                const c = calcPayroll(emp);
+                const role = getRoleById(emp.roleId);
+                return `📊 ${emp.name} (${role.name}) — ${aq.name}:\n• Días trabajados: ${rec.daysWorked || 0} × ${formatBSV(emp.rateDayBSV)}/día\n• Faltas: ${rec.absences || 0} día(s)\n• Días tarde: ${rec.tardeVeces || 0} (${rec.tardeMin || 0} min)\n• Salidas tempranas: ${rec.tempranaVeces || 0} (${rec.tempranaMin || 0} min)\n• Bonos: +${formatBSV(c.bonusBSV)} | Adelantos: -${formatBSV(c.advanceBSV)}\n• Neto a pagar: ${formatBSV(c.netBSV)} (${formatUSD(c.netUSD)})\n• Estado: ${rec.paid ? 'Pagado ✅' : 'Debiendo ⏳'}\n\nTip: ahora puedes preguntarme "¿y cuánto le toca de aguinaldo?"`;
+            }
+
+            if (/(falta|tarde|temprano|alerta|asistencia|incidencia)/.test(nq)) {
+                const lines = state.employees.map(e => {
+                    const r = getRecord(e.id);
+                    return `• ${e.name}: ${r.absences || 0}f • ${r.tardeVeces || 0}t • ${r.tempranaVeces || 0} sal. temp.`;
+                });
+                return `🚨 Alertas de asistencia en ${aq.name}:\n` + lines.join('\n');
+            }
+
+            let total = 0, pending = 0, paid = 0, paidC = 0;
+            state.employees.forEach(e => {
+                const c = calcPayroll(e);
+                total += c.netBSV;
+                if (getRecord(e.id).paid) { paid += c.netBSV; paidC++; } else { pending += c.netBSV; }
+            });
+            return `💰 Resumen de ${aq.name}:\n• Total nómina: ${formatBSV(total)} (${formatUSD(total / (state.exchangeRate || 1))})\n• Ya pagado: ${formatBSV(paid)} (${paidC} pers.)\n• Por pagar: ${formatBSV(pending)} (${state.employees.length - paidC} pers.)\n• Tasa: ${state.exchangeRate} Bs/$\n\nPuedes preguntarme por un nombre, faltas, aguinaldos, vacaciones o cestaticket.`;
+        }
+
+        // IMPORTADOR BIOMÉTRICO
+        function normalizeText(s) {
+            return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        }
+        function formatGluedName(name) {
+            const clean = String(name || '').trim();
+            if (!clean || /\s/.test(clean)) return clean;
+            return clean.replace(/([a-záéíóúñ])([A-ZÁÉÍÓÚÑ])/g, '$1 $2');
+        }
+        function hhmmToHours(val) {
+            if (val === '' || val === null || val === undefined) return 0;
+            if (typeof val === 'number') {
+                if (val >= 0 && val < 1) return Math.round(val * 24 * 100) / 100;
+                return Math.round(val * 100) / 100;
+            }
+            const str = String(val).trim();
+            const m = str.match(/(\d+):(\d{1,2})/);
+            if (m) return Math.round((parseInt(m[1], 10) + parseInt(m[2], 10) / 60) * 100) / 100;
+            const num = parseFloat(str.replace(',', '.'));
+            return isNaN(num) ? 0 : Math.round(num * 100) / 100;
+        }
+        function parseAttendanceRatio(val) {
+            const str = String(val || '').trim();
+            const m = str.match(/(\d+)\s*\/\s*(\d+)/);
+            if (m) return { estandar: parseInt(m[1], 10), real: parseInt(m[2], 10) };
+            return { estandar: 0, real: 0 };
+        }
+        function extractMatrixFromHtmlTable(htmlText) {
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(htmlText, 'text/html');
+            const table = doc.querySelector('table');
+            if (!table) return [];
+            const matrix = [];
+            const trs = table.querySelectorAll('tbody tr, tr');
+            trs.forEach(tr => {
+                if (tr.querySelector('.freezebar-cell')) return;
+                const tds = tr.querySelectorAll('td');
+                if (!tds || tds.length === 0) return;
+                const row = [];
+                tds.forEach(td => {
+                    const text = (td.innerText || td.textContent || '').replace(/\u00a0/g, ' ').trim();
+                    const colspan = parseInt(td.getAttribute('colspan') || '1', 10) || 1;
+                    row.push(text);
+                    for (let c = 1; c < colspan; c++) row.push('');
+                });
+                if (row.some(cell => cell !== '')) matrix.push(row);
+            });
+            return matrix;
+        }
+        function readExcelFile(file) {
+            const fileNameLower = (file.name || '').toLowerCase();
+            const isHtmlExt = fileNameLower.endsWith('.html') || fileNameLower.endsWith('.htm');
+
+            if (isHtmlExt) {
+                const textReader = new FileReader();
+                textReader.onload = ev => {
+                    try {
+                        const text = String(ev.target.result || '');
+                        const matrix = extractMatrixFromHtmlTable(text);
+                        if (matrix.length >= 4) {
+                            const titleCell = normalizeText((matrix[0] || []).join(' '));
+                            const sheetName = titleCell.includes('resumen de asistencia')
+                                ? 'Hoja de resumen de asistencia'
+                                : (file.name.replace(/\.(html?|xlsx?|csv)$/i, '') || 'Asistencia');
+                            parseBiometricSummaryMatrix(matrix, sheetName, file.name);
+                            return;
+                        }
+                        showToast('No se encontró una tabla válida en el archivo HTML', 'error');
+                    } catch (err) {
+                        console.error(err);
+                        showToast('Error leyendo el archivo HTML de asistencia', 'error');
+                    }
+                };
+                textReader.readAsText(file, 'utf-8');
+                return;
+            }
+
+            if (!window.XLSX) {
+                showToast('La librería Excel no ha cargado. Verifica tu conexión.', 'error');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = ev => {
+                try {
+                    const data = new Uint8Array(ev.target.result);
+                    const wb = XLSX.read(data, { type: 'array' });
+
+                    let summarySheetName = wb.SheetNames.find(n => normalizeText(n).includes('resumen de asistencia'));
+                    if (!summarySheetName) {
+                        summarySheetName = wb.SheetNames.find(n => {
+                            const s = wb.Sheets[n];
+                            const a1 = s && s['A1'] ? normalizeText(s['A1'].v) : '';
+                            return a1.includes('resumen de asistencia');
+                        });
+                    }
+
+                    if (summarySheetName) {
+                        const sheet = wb.Sheets[summarySheetName];
+                        const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+                        if (matrix.length >= 5) {
+                            parseBiometricSummaryMatrix(matrix, summarySheetName, file.name);
+                            return;
+                        }
+                    }
+
+                    const firstSheet = wb.Sheets[wb.SheetNames[0]];
+                    const json = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+                    if (!json.length) { showToast('El archivo está vacío', 'error'); return; }
+                    analyzeWithAIAndShowMapping(json, `${file.name} • ${json.length} filas`);
+                } catch (err) {
+                    console.error(err);
+                    showToast('Error leyendo Excel. Usa .xls, .xlsx, .csv o .html', 'error');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+        function parseBiometricSummaryMatrix(matrix, sheetName, fileName) {
+            const row2Text = (matrix[1] || []).join(' ');
+            const dateMatch = row2Text.match(/(\d{1,2}\/\d{1,2}\/\d{2,4}\s*[~-]\s*\d{1,2}\/\d{1,2}\/\d{2,4})/);
+            const period = dateMatch ? dateMatch[1].trim() : '';
+
+            const rows = [];
+            const deptSet = new Set();
+
+            for (let i = 4; i < matrix.length; i++) {
+                const r = matrix[i];
+                if (!r || r.length < 2) continue;
+                const rawId = String(r[0] ?? '').trim();
+                const rawName = String(r[1] ?? '').trim();
+                if (!rawId || !/^\d+$/.test(rawId) || !rawName) continue;
+
+                const dept = String(r[2] ?? '').trim() || 'Docente';
+                deptSet.add(dept);
+
+                const horasEstandar = hhmmToHours(r[3]);
+                const horasReal = hhmmToHours(r[4]);
+                const tardeVeces = parseInt(r[5], 10) || 0;
+                const tardeMin = parseInt(r[6], 10) || 0;
+                const tempranaVeces = parseInt(r[7], 10) || 0;
+                const tempranaMin = parseInt(r[8], 10) || 0;
+                const extraNormal = hhmmToHours(r[9]);
+                const extraEspecial = hhmmToHours(r[10]);
+                const asist = parseAttendanceRatio(r[11]);
+                const ausencias = parseFloat(String(r[12] ?? '0').replace(',', '.')) || 0;
+                const permisos = parseFloat(String(r[13] ?? '0').replace(',', '.')) || 0;
+
+                rows.push({
+                    huelleroId: rawId,
+                    rawName: rawName || `Empleado ${rawId}`,
+                    dept,
+                    horasEstandar,
+                    horasReal,
+                    horasExtra: Math.round((extraNormal + extraEspecial) * 100) / 100,
+                    tardeVeces,
+                    tardeMin,
+                    tempranaVeces,
+                    tempranaMin,
+                    diasEstandar: asist.estandar,
+                    diasAsistidos: asist.real,
+                    ausencias,
+                    permisos
+                });
+            }
+
+            if (!rows.length) {
+                showToast('No se encontraron filas de trabajadores en la hoja de resumen', 'warning');
+                return;
+            }
+
+            const existingRoleNames = state.roles.map(r => normalizeText(r.name));
+            const newRoles = Array.from(deptSet).filter(d => !existingRoleNames.includes(normalizeText(d)));
+
+            pendingBiometricData = {
+                fileName,
+                sheetName,
+                period,
+                depts: Array.from(deptSet),
+                newRoles,
+                rows
+            };
+
+            document.getElementById('bio-modal-subtitle').textContent = fileName;
+            document.getElementById('bio-diag-sheet').textContent = sheetName;
+            document.getElementById('bio-diag-period').textContent = period || 'No detectado';
+            document.getElementById('bio-diag-count').textContent = `${rows.length} empleados`;
+            document.getElementById('bio-diag-newroles').textContent = newRoles.length ? `${newRoles.length} nuevo(s)` : 'Todos existen';
+            document.getElementById('bio-opt-deduct-minutes').checked = state.deductLateAndEarlyMinutes;
+            document.getElementById('bio-opt-deduct-absences').checked = state.deductAbsences;
+            document.getElementById('bio-opt-use-std-if-zero').checked = state.useStdIfRealZero;
+
+            document.getElementById('bio-diag-depts').innerHTML = Array.from(deptSet).map(d => {
+                const isNew = newRoles.includes(d);
+                return `<span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${isNew ? 'bg-amber-50 text-amber-800 border-amber-300' : 'bg-slate-100 text-slate-700 border-slate-200'}">${d}${isNew ? ' (nuevo)' : ''}</span>`;
+            }).join('');
+
+            renderBiometricPreviewTable();
+            document.getElementById('biometric-confirm-modal').classList.replace('hidden', 'flex');
+            safeIcons();
+        }
+        function renderBiometricPreviewTable() {
+            if (!pendingBiometricData) return;
+            const fmtNames = document.getElementById('bio-opt-format-names').checked;
+            const tbody = document.getElementById('bio-preview-tbody');
+            tbody.innerHTML = pendingBiometricData.rows.map(r => {
+                const displayName = fmtNames ? formatGluedName(r.rawName) : r.rawName;
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2 px-3 font-mono font-bold text-slate-600">${r.huelleroId || '—'}</td>
+                        <td class="py-2 px-3 font-bold text-slate-900">${displayName}</td>
+                        <td class="py-2 px-3"><span class="bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-full font-semibold">${r.dept}</span></td>
+                        <td class="py-2 px-3 text-center font-semibold">${r.diasEstandar}/${r.diasAsistidos}</td>
+                        <td class="py-2 px-3 text-center ${r.ausencias > 0 ? 'text-rose-600 font-extrabold' : 'text-slate-400'}">${r.ausencias}</td>
+                        <td class="py-2 px-3 text-center ${r.tardeMin > 0 ? 'text-amber-700 font-bold' : 'text-slate-400'}">${r.tardeMin}</td>
+                        <td class="py-2 px-3 text-center ${r.tempranaMin > 0 ? 'text-orange-700 font-bold' : 'text-slate-400'}">${r.tempranaMin}</td>
+                    </tr>`;
+            }).join('');
+        }
+        function closeBiometricConfirmModal() {
+            document.getElementById('biometric-confirm-modal').classList.replace('flex', 'hidden');
+            pendingBiometricData = null;
+        }
+        function applyBiometricSummaryImport() {
+            if (!pendingBiometricData) return;
+            const updateQuincena = document.getElementById('bio-opt-update-quincena').checked;
+            const fmtNames = document.getElementById('bio-opt-format-names').checked;
+            const deductMins = document.getElementById('bio-opt-deduct-minutes').checked;
+            const deductAbs = document.getElementById('bio-opt-deduct-absences').checked;
+            const useStdIfZero = document.getElementById('bio-opt-use-std-if-zero').checked;
+            const replace = document.getElementById('bio-opt-replace').checked;
+
+            state.deductLateAndEarlyMinutes = deductMins;
+            state.deductAbsences = deductAbs;
+            state.useStdIfRealZero = useStdIfZero;
+
+            if (updateQuincena && pendingBiometricData.period) {
+                const aq = getActiveQuincena();
+                aq.name = `${state.cycleMode === 'mensualidad' ? 'Mensualidad' : 'Quincena'} ${pendingBiometricData.period}`;
+                renderQuincenaSelect();
+            }
+
+            const palette = ['indigo', 'emerald', 'amber', 'sky', 'violet', 'rose'];
+            pendingBiometricData.depts.forEach((dept, idx) => {
+                if (!state.roles.some(r => normalizeText(r.name) === normalizeText(dept))) {
+                    state.roles.push({
+                        id: 'r-' + Date.now() + '-' + idx,
+                        name: dept,
+                        rateDayBSV: 1500,
+                        color: palette[state.roles.length % palette.length]
+                    });
+                }
+            });
+
+            pendingBiometricData.rows.forEach(d => {
+                const cleanName = fmtNames ? formatGluedName(d.rawName) : d.rawName;
+                const role = state.roles.find(r => normalizeText(r.name) === normalizeText(d.dept)) || state.roles[0];
+                let emp = d.huelleroId
+                    ? state.employees.find(e => String(e.huelleroId) === String(d.huelleroId))
+                    : null;
+
+                if (!emp) {
+                    emp = {
+                        id: 'e-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                        huelleroId: d.huelleroId,
+                        name: cleanName,
+                        roleId: role.id,
+                        rateDayBSV: role.rateDayBSV || 1500,
+                        expectedHours: d.diasEstandar > 0 && d.horasEstandar > 0 ? Math.round((d.horasEstandar / d.diasEstandar) * 10) / 10 : 8,
+                        hireDate: new Date().toISOString().slice(0, 10)
+                    };
+                    state.employees.push(emp);
+                } else {
+                    emp.name = cleanName;
+                    emp.huelleroId = d.huelleroId || emp.huelleroId;
+                    emp.roleId = role.id;
+                }
+
+                const rec = getRecord(emp.id);
+                const hrs = d.horasReal > 0
+                    ? d.horasReal
+                    : (useStdIfZero ? (d.horasEstandar > 0 ? d.horasEstandar : (d.diasAsistidos * (emp.expectedHours || 8))) : 0);
+                const daysW = d.diasAsistidos > 0 ? d.diasAsistidos : (useStdIfZero ? d.diasEstandar : 0);
+
+                if (replace) {
+                    rec.daysWorked = daysW;
+                    rec.hours = Math.round(hrs * 10) / 10;
+                    rec.horasReal = d.horasReal;
+                    rec.horasExtra = d.horasExtra;
+                    rec.diasEstandar = d.diasEstandar;
+                    rec.diasAsistidos = d.diasAsistidos;
+                    rec.absences = d.ausencias;
+                    rec.permisos = d.permisos;
+                    rec.tardeVeces = d.tardeVeces;
+                    rec.tardeMin = d.tardeMin;
+                    rec.tempranaVeces = d.tempranaVeces;
+                    rec.tempranaMin = d.tempranaMin;
+                    rec.earlyHours = Math.round(((d.tardeMin + d.tempranaMin) / 60) * 100) / 100;
+                } else {
+                    rec.daysWorked = (rec.daysWorked || 0) + daysW;
+                    rec.hours = Math.round(((rec.hours || 0) + hrs) * 10) / 10;
+                    rec.absences = (rec.absences || 0) + d.ausencias;
+                    rec.tardeVeces = (rec.tardeVeces || 0) + d.tardeVeces;
+                    rec.tardeMin = (rec.tardeMin || 0) + d.tardeMin;
+                    rec.tempranaVeces = (rec.tempranaVeces || 0) + d.tempranaVeces;
+                    rec.tempranaMin = (rec.tempranaMin || 0) + d.tempranaMin;
+                    rec.earlyHours = Math.round((((rec.tardeMin || 0) + (rec.tempranaMin || 0)) / 60) * 100) / 100;
+                }
+            });
+
+            const count = pendingBiometricData.rows.length;
+            saveState();
+            closeBiometricConfirmModal();
+            renderPayroll();
+            renderRolesConfig();
+            renderConfigStaffList();
+            switchTab('payroll');
+            showToast(`¡${count} trabajadores importados desde el informe biométrico!`);
+        }
+        function setupDropzone() {
+            const dz = document.getElementById('excel-dropzone');
+            if (!dz) return;
+            ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('dropzone-active'); }));
+            ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('dropzone-active'); }));
+            dz.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) readExcelFile(f); });
+        }
+        function handleFileSelect(e) {
+            const f = e.target.files[0];
+            if (f) readExcelFile(f);
+            e.target.value = '';
+        }
+        function analyzeWithAIAndShowMapping(rows, infoText) {
+            importedRows = rows;
+            importedHeaders = Object.keys(rows[0]);
+            const infoEl = document.getElementById('mapping-file-info');
+            if (infoEl) infoEl.textContent = infoText;
+
+            const fill = (id, allowNone = false) => {
+                const sel = document.getElementById(id);
+                if (!sel) return;
+                sel.innerHTML = allowNone ? '<option value="">-- Ninguna --</option>' : '';
+                importedHeaders.forEach(h => {
+                    const o = document.createElement('option'); o.value = h; o.textContent = h; sel.appendChild(o);
+                });
+            };
+            ['map-col-id', 'map-col-role'].forEach(id => fill(id, true));
+            ['map-col-name', 'map-col-in', 'map-col-out', 'map-col-total'].forEach(id => fill(id, false));
+
+            const sample = rows.slice(0, 15);
+            const scores = {};
+            importedHeaders.forEach(h => {
+                const nh = normalizeText(h);
+                const vals = sample.map(r => String(r[h] ?? '').trim()).filter(Boolean);
+                const numericRatio = vals.length ? vals.filter(v => /^\d+([.-]\d+)?$/.test(v)).length / vals.length : 0;
+                const nameTextRatio = vals.length ? vals.filter(v => /[a-zA-Z]{2,}\s+[a-zA-Z]{2,}/.test(normalizeText(v))).length / vals.length : 0;
+
+                scores[h] = {
+                    id: (/\b(id|codigo|cod|ac-no|numero|pin|cedula|no\.)\b/.test(nh) ? 6 : 0) + (numericRatio > 0.7 ? 5 : 0) - (nameTextRatio > 0.4 ? 6 : 0),
+                    name: (/(nombre|empleado|trabajador|docente|profesor|name|persona)/.test(nh) ? 6 : 0) + (nameTextRatio > 0.4 ? 6 : 0) - (numericRatio > 0.7 ? 8 : 0),
+                    in: (/(entrada|llegada|check.?in|inicio|in\b)/.test(nh) ? 6 : 0),
+                    out: (/(salida|check.?out|fin\b|out\b)/.test(nh) ? 6 : 0),
+                    total: (/(total|horas|trabajad|duracion|hours)/.test(nh) ? 6 : 0),
+                    role: (/(rol|cargo|puesto|depto|departamento)/.test(nh) ? 6 : 0)
+                };
+            });
+
+            const bestCol = (key, exclude = []) => {
+                let best = '', max = -999;
+                importedHeaders.forEach(h => {
+                    if (exclude.includes(h)) return;
+                    if (scores[h][key] > max) { max = scores[h][key]; best = h; }
+                });
+                return max > 0 ? best : '';
+            };
+
+            const detectedId = bestCol('id');
+            const detectedName = bestCol('name', detectedId ? [detectedId] : []) || importedHeaders[1] || importedHeaders[0];
+            const detectedIn = bestCol('in', [detectedId, detectedName]);
+            const detectedOut = bestCol('out', [detectedId, detectedName, detectedIn]);
+            const detectedTotal = bestCol('total', [detectedId, detectedName]);
+            const detectedRole = bestCol('role', [detectedId, detectedName]);
+
+            if (detectedId) document.getElementById('map-col-id').value = detectedId;
+            if (detectedName) document.getElementById('map-col-name').value = detectedName;
+            if (detectedIn) document.getElementById('map-col-in').value = detectedIn;
+            if (detectedOut) document.getElementById('map-col-out').value = detectedOut;
+            if (detectedTotal) document.getElementById('map-col-total').value = detectedTotal;
+            if (detectedRole) document.getElementById('map-col-role').value = detectedRole;
+
+            document.getElementById('ai-detection-text').textContent =
+                `IA detectó automáticamente: ID = "${detectedId || 'Ninguna'}", Nombre = "${detectedName}", Entrada = "${detectedIn || '—'}", Salida = "${detectedOut || '—'}". Verifica abajo antes de procesar.`;
+
+            const preview = document.getElementById('preview-table');
+            preview.innerHTML = `<thead class="bg-slate-100"><tr>${importedHeaders.map(h => `<th class="py-2 px-3 font-bold border-b border-slate-200 whitespace-nowrap">${h}</th>`).join('')}</tr></thead>` +
+                `<tbody class="divide-y divide-slate-100">${rows.slice(0, 5).map(r => `<tr>${importedHeaders.map(h => `<td class="py-2 px-3 whitespace-nowrap">${r[h]}</td>`).join('')}</tr>`).join('')}</tbody>`;
+
+            document.getElementById('mapping-panel').classList.remove('hidden');
+            showToast('IA analizó las columnas del archivo', 'info');
+        }
+        function toggleImportMode() {
+            const m = document.querySelector('input[name="importMode"]:checked').value;
+            document.getElementById('map-group-in').classList.toggle('hidden', m !== 'in_out');
+            document.getElementById('map-group-out').classList.toggle('hidden', m !== 'in_out');
+            document.getElementById('map-group-total').classList.toggle('hidden', m !== 'total_hours');
+        }
+        function parseTimeMinutes(val) {
+            if (val === '' || val === null || val === undefined) return null;
+            if (typeof val === 'number' && val >= 0 && val < 1) return Math.round(val * 1440);
+            const str = String(val).trim();
+            if (/falta|ausente|absent/i.test(str)) return -1;
+            const m = str.match(/(\d{1,2}):(\d{2})/);
+            return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null;
+        }
+        function processSmartBiometricImport() {
+            const mode = document.querySelector('input[name="importMode"]:checked').value;
+            const colId = document.getElementById('map-col-id').value;
+            const colName = document.getElementById('map-col-name').value;
+            const colIn = document.getElementById('map-col-in').value;
+            const colOut = document.getElementById('map-col-out').value;
+            const colTotal = document.getElementById('map-col-total').value;
+            const colRole = document.getElementById('map-col-role').value;
+            const replace = document.getElementById('replace-hours-checkbox').checked;
+
+            const summary = {};
+            importedRows.forEach(row => {
+                const name = String(row[colName] || '').trim();
+                const huelleroId = colId ? String(row[colId] || '').trim() : '';
+                if (!name) return;
+
+                const key = name.toLowerCase();
+                if (!summary[key]) {
+                    summary[key] = { name, huelleroId, roleName: colRole ? String(row[colRole] || '').trim() : '', days: 0, hours: 0, absences: 0, earlyHours: 0 };
+                }
+                const item = summary[key];
+                const existing = state.employees.find(e => e.name.toLowerCase() === key || (huelleroId && e.huelleroId === huelleroId));
+                const expected = existing ? (Number(existing.expectedHours) || 8) : 8;
+
+                if (mode === 'in_out') {
+                    const mIn = parseTimeMinutes(row[colIn]);
+                    const mOut = parseTimeMinutes(row[colOut]);
+                    if (mIn === null || mOut === null || mIn === -1 || mOut === -1) {
+                        item.absences += 1;
+                    } else if (mOut > mIn) {
+                        const worked = (mOut - mIn) / 60;
+                        item.days += 1;
+                        item.hours += worked;
+                        if (worked < expected - 0.1) item.earlyHours += (expected - worked);
+                    }
+                } else {
+                    const rawT = String(row[colTotal] || '').trim();
+                    const worked = /falta|ausente/i.test(rawT) ? 0 : (parseFloat(rawT.replace(',', '.')) || 0);
+                    if (worked <= 0) {
+                        item.absences += 1;
+                    } else {
+                        item.days += 1;
+                        item.hours += worked;
+                        if (worked < expected - 0.1) item.earlyHours += (expected - worked);
+                    }
+                }
+            });
+
+            Object.values(summary).forEach(d => {
+                let emp = state.employees.find(e => e.name.toLowerCase() === d.name.toLowerCase() || (d.huelleroId && e.huelleroId === d.huelleroId));
+                if (!emp) {
+                    let role = state.roles.find(r => d.roleName && normalizeText(r.name).includes(normalizeText(d.roleName))) || state.roles[0];
+                    emp = { id: 'e-' + Date.now() + Math.random().toString(36).slice(2, 6), huelleroId: d.huelleroId, name: d.name, roleId: role.id, rateDayBSV: role.rateDayBSV || 1500, expectedHours: 8, hireDate: new Date().toISOString().slice(0, 10) };
+                    state.employees.push(emp);
+                }
+                const rec = getRecord(emp.id);
+                const h = Math.round(d.hours * 10) / 10;
+                const eh = Math.round(d.earlyHours * 10) / 10;
+                if (replace) {
+                    rec.daysWorked = d.days;
+                    rec.hours = h;
+                    rec.absences = d.absences;
+                    rec.earlyHours = eh;
+                    rec.tempranaMin = Math.round(eh * 60);
+                } else {
+                    rec.daysWorked = (rec.daysWorked || 0) + d.days;
+                    rec.hours = Math.round(((rec.hours || 0) + h) * 10) / 10;
+                    rec.absences = (rec.absences || 0) + d.absences;
+                    rec.earlyHours = Math.round(((rec.earlyHours || 0) + eh) * 10) / 10;
+                    rec.tempranaMin = (rec.tempranaMin || 0) + Math.round(eh * 60);
+                }
+            });
+
+            saveState();
+            resetImportPanel();
+            renderPayroll();
+            switchTab('payroll');
+            showToast('¡Importación inteligente completada con éxito!');
+        }
+        function resetImportPanel() {
+            document.getElementById('mapping-panel').classList.add('hidden');
+            importedRows = [];
+            importedHeaders = [];
+        }
+        function simulateSmartBiometricImport() {
+            const sample = [
+                { 'ID': 101, 'Nombre': 'Prof. Carlos Mendoza', 'Fecha': '2026-12-21', 'Hora Entrada': '08:00', 'Hora Salida': '16:00', 'Cargo': 'Docente' },
+                { 'ID': 102, 'Nombre': 'Ana Morales', 'Fecha': '2026-12-21', 'Hora Entrada': '08:00', 'Hora Salida': '15:00', 'Cargo': 'Docente' },
+                { 'ID': 102, 'Nombre': 'Ana Morales', 'Fecha': '2026-12-22', 'Hora Entrada': 'FALTA', 'Hora Salida': '', 'Cargo': 'Docente' },
+                { 'ID': 104, 'Nombre': 'Pedro Castillo', 'Fecha': '2026-12-21', 'Hora Entrada': '07:00', 'Hora Salida': '14:00', 'Cargo': 'Obrero' }
+            ];
+            analyzeWithAIAndShowMapping(sample, 'Reporte_Huellero_Ejemplo.xls • 4 filas (ID en Col A, Nombre en Col B)');
+        }
+        function downloadTemplateExcel() {
+            if (!window.XLSX) { showToast('Librería Excel no disponible sin conexión', 'error'); return; }
+            const data = [
+                { 'ID': 101, 'Nombre': 'Prof. Carlos Mendoza', 'Fecha': '2026-12-21', 'Hora Entrada': '08:00', 'Hora Salida': '16:00', 'Cargo': 'Docente' },
+                { 'ID': 102, 'Nombre': 'Ana Morales', 'Fecha': '2026-12-21', 'Hora Entrada': '08:00', 'Hora Salida': '15:00', 'Cargo': 'Docente' }
+            ];
+            const ws = XLSX.utils.json_to_sheet(data);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Asistencia');
+            XLSX.writeFile(wb, 'Plantilla_Huellero_BSV.xlsx');
+        }
+        function openReceipt(empId) {
+            const emp = state.employees.find(e => e.id === empId);
+            if (!emp) return;
+            const rec = getRecord(emp.id);
+            const role = getRoleById(emp.roleId);
+            const c = calcPayroll(emp);
+
+            document.getElementById('rec-quincena').textContent = getActiveQuincena().name;
+            document.getElementById('rec-date').textContent = new Date().toLocaleDateString('es-VE');
+            document.getElementById('rec-rate').textContent = Number(state.exchangeRate).toFixed(2);
+            const b = document.getElementById('rec-status-badge');
+            b.textContent = rec.paid ? 'PAGADO' : 'DEBIENDO';
+            b.className = `inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${rec.paid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}`;
+            document.getElementById('rec-name').textContent = emp.name;
+            document.getElementById('rec-role').textContent = `${role.name}${emp.huelleroId ? ` • ID: ${emp.huelleroId}` : ''}`;
+            document.getElementById('rec-days').textContent = rec.daysWorked || 0;
+            document.getElementById('rec-daily').textContent = formatBSV(emp.rateDayBSV);
+            document.getElementById('rec-base').textContent = formatBSV(c.baseBSV);
+            document.getElementById('rec-auto-ded').textContent = '-' + formatBSV(c.autoDedBSV);
+            document.getElementById('rec-bonus').textContent = '+' + formatBSV(c.bonusBSV);
+            document.getElementById('rec-advance').textContent = '-' + formatBSV(c.advanceBSV);
+            document.getElementById('rec-deduction').textContent = '-' + formatBSV(c.manualDedBSV);
+            document.getElementById('rec-net-bsv').textContent = formatBSV(c.netBSV);
+            document.getElementById('rec-net-usd').textContent = `Ref: ${formatUSD(c.netUSD)}`;
+            document.getElementById('receipt-modal').classList.replace('hidden', 'flex');
+        }
+        function closeReceiptModal() { document.getElementById('receipt-modal').classList.replace('flex', 'hidden'); }
+
+        function exportPayrollToExcel() {
+            if (!window.XLSX) { showToast('Librería Excel no disponible sin conexión', 'error'); return; }
+            if (!state.employees.length) { showToast('Sin datos para exportar', 'warning'); return; }
+            const q = getActiveQuincena();
+            const rows = state.employees.map(emp => {
+                const rec = getRecord(emp.id);
+                const role = getRoleById(emp.roleId);
+                const c = calcPayroll(emp);
+                return {
+                    'Período': q.name,
+                    'ID Huellero': emp.huelleroId || '',
+                    'Trabajador': emp.name,
+                    'Rol / Cargo': role.name,
+                    'Días Trab.': rec.daysWorked || 0,
+                    'Faltas': rec.absences || 0,
+                    'Tardanzas (vec)': rec.tardeVeces || 0,
+                    'Tardanzas (min)': rec.tardeMin || 0,
+                    'Salidas Temp. (vec)': rec.tempranaVeces || 0,
+                    'Salidas Temp. (min)': rec.tempranaMin || 0,
+                    'Tarifa/Día (BSV)': emp.rateDayBSV,
+                    'Desc. Asistencia (BSV)': Number(c.autoDedBSV.toFixed(2)),
+                    'Bonos (BSV)': Number(c.bonusBSV.toFixed(2)),
+                    'Adelantos (BSV)': Number(c.advanceBSV.toFixed(2)),
+                    'Desc. Manuales (BSV)': Number(c.manualDedBSV.toFixed(2)),
+                    'Neto a Pagar (BSV)': Number(c.netBSV.toFixed(2)),
+                    'Ref. USD': Number(c.netUSD.toFixed(2)),
+                    'Estado': rec.paid ? 'Pagado' : 'Debiendo'
+                };
+            });
+            const ws = XLSX.utils.json_to_sheet(rows);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Nomina BSV');
+            XLSX.writeFile(wb, `Nomina_${q.name.replace(/\s+/g, '_')}.xlsx`);
+            showToast('Nómina exportada a Excel');
+        }
+
+        // ARRANQUE BLINDADO (el splash nunca se queda pegado)
+        window.addEventListener('DOMContentLoaded', () => {
+            const safetyTimer = setTimeout(hideSplash, 2200);
+            try {
+                loadState();
+                updateCycleButtons();
+                const rateInp = document.getElementById('global-rate-input');
+                if (rateInp) {
+                    rateInp.value = Number(state.exchangeRate || 60).toFixed(2);
+                    rateInp.addEventListener('input', e => {
+                        const v = parseFloat(e.target.value);
+                        if (!isNaN(v) && v > 0) {
+                            state.exchangeRate = v;
+                            saveState();
+                            renderPayroll();
+                        }
+                    });
+                }
+                renderQuincenaSelect();
+                setupDropzone();
+                renderPayroll();
+                renderRolesConfig();
+                renderConfigStaffList();
+                safeIcons();
+            } catch (err) {
+                console.error('Error al iniciar AulaPay:', err);
+                showToast('App iniciada en modo seguro', 'warning');
+            } finally {
+                clearTimeout(safetyTimer);
+                setTimeout(hideSplash, 350);
+            }
+
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('./sw.js').catch(() => {});
+            }
+        });
+    </script>
+</body>
+</html>
